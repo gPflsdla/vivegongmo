@@ -1,0 +1,15 @@
+# 비밀 키 (절대 올리지 않기)
+.env
+.env.*
+!.env.example
+.dev.vars
+
+# 의존성·빌드 결과
+node_modules/
+dist/
+.wrangler/
+
+# 에디터·OS
+.vscode/
+.DS_Store
+Thumbs.db
