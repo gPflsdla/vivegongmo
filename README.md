@@ -97,7 +97,7 @@ Todo 한 칸을 끝낼 때마다 커밋합니다.
 ### 11/27(금) 준비
 - [x] 식품안전나라 레시피 DB(COOKRCP01) 인증키 발급 및 호출 확인
 - [x] 깃허브 저장소 만들기, README에 기획·Todo 정리
-- [ ] Gemini API 키 확인, Cloudflare Workers 중계 준비
+- [x] Gemini API 키 확인, Cloudflare Workers 중계 준비 — https://vivegongmo-api.2003lynn.workers.dev (깃허브 push 시 자동 배포)
 - [x] 농진청 저작 3단계 조리 원칙을 단계별 규칙표로 정리
 - [x] AI 코딩 도구 특강 참여 여부(가점) 확인 — 참여함
 - [x] 레시피 DB 1,156개를 data/recipes.json으로 저장
