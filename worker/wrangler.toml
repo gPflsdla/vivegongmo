@@ -3,7 +3,7 @@ main = "src/index.js"
 compatibility_date = "2026-11-01"
 
 [vars]
-GEMINI_MODEL = "gemini-2.5-flash"
+GEMINI_MODEL = "gemini-3.8-flash"
 
 # GEMINI_API_KEY 는 여기 쓰지 않고 secret 으로 넣는다:
 #   npx wrangler secret put GEMINI_API_KEY

@@ -14,17 +14,6 @@ export default {
     if (request.method === "OPTIONS") return new Response(null, { headers: CORS });
 
     const url = new URL(request.url);
-    // TEMP(11/27): 이 키로 쓸 수 있는 Gemini 모델 이름 확인용. 모델을 정하면 지운다.
-    if (url.pathname === "/api/models") {
-      const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models?pageSize=200", {
-        headers: { "x-goog-api-key": env.GEMINI_API_KEY },
-      });
-      const d = await r.json();
-      const names = (d.models || [])
-        .filter((m) => (m.supportedGenerationMethods || []).includes("generateContent"))
-        .map((m) => m.name.replace("models/", ""));
-      return json({ status: r.status, names });
-    }
     if (url.pathname !== "/api/convert" || request.method !== "POST") {
       return json({ error: "없는 주소예요." }, 404);
     }
@@ -50,7 +39,7 @@ export default {
 };
 
 async function convertWithGemini(env, food, stageNo, stage) {
-  const model = env.GEMINI_MODEL || "gemini-2.5-flash";
+  const model = env.GEMINI_MODEL || "gemini-3.8-flash";
   const prompt = buildPrompt(food, stageNo, stage);
 
   const res = await fetch(
