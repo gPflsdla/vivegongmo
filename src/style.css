@@ -1,0 +1,63 @@
+/* 어르신용 기본 기준: 본문 20px 이상, 버튼 높이 56px 이상 */
+:root {
+  font-size: 20px;
+  --text: #1f1f1f;
+  --muted: #555;
+  --accent: #c2572b;
+  --bg: #fffaf4;
+  --line: #e4d8cc;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  line-height: 1.6;
+}
+
+.app { max-width: 640px; margin: 0 auto; padding: 32px 20px 48px; }
+
+h1 { font-size: 1.6rem; margin: 0 0 24px; }
+
+.food-form { display: grid; gap: 20px; }
+
+input[type="text"] {
+  width: 100%;
+  min-height: 64px;
+  padding: 0 16px;
+  font-size: 1.1rem;
+  border: 2px solid var(--line);
+  border-radius: 12px;
+}
+
+.stages { border: 0; padding: 0; margin: 0; display: grid; gap: 12px; }
+.stages legend { font-weight: 700; margin-bottom: 8px; }
+.stages label {
+  display: flex; align-items: center; gap: 12px;
+  min-height: 56px; padding: 0 16px;
+  border: 2px solid var(--line); border-radius: 12px; background: #fff;
+}
+.stages input { width: 24px; height: 24px; }
+
+button.primary {
+  min-height: 64px;
+  font-size: 1.1rem; font-weight: 700;
+  color: #fff; background: var(--accent);
+  border: 0; border-radius: 12px; cursor: pointer;
+}
+button.primary:disabled { opacity: 0.6; }
+
+.result { margin-top: 32px; }
+.result h2 { font-size: 1.4rem; }
+.result ol, .result ul { padding-left: 1.4em; }
+.result li { margin-bottom: 12px; }
+
+.notice { margin-top: 40px; color: var(--muted); font-size: 0.9rem; }
+
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0, 0, 0, 0); border: 0;
+}

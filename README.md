@@ -69,7 +69,26 @@
 
 ## 실행 방법
 
-(개발 진행 후 추가)
+```bash
+npm install
+
+# 1) 식약처 레시피 받아 두기 (.env 에 FOODSAFETY_API_KEY 필요, 한 번만)
+npm run fetch-recipes
+
+# 2) AI 중계 서버 (worker/.dev.vars 에 GEMINI_API_KEY 필요)
+cd worker && npx wrangler dev
+
+# 3) 화면 (다른 터미널에서)
+npm run dev
+```
+
+| 폴더 | 내용 |
+| --- | --- |
+| `index.html`, `src/` | 화면 |
+| `worker/` | Cloudflare Workers 중계 서버 (Gemini 호출) |
+| `worker/src/rules.js` | 씹는 힘 3단계 규칙표 |
+| `scripts/fetch-recipes.mjs` | 식약처 레시피 DB 내려받기 |
+| `docs/decision-log.md` | 개발 판단 기록 |
 
 ## Todo
 
