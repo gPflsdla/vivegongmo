@@ -3,6 +3,9 @@
 // - POST /api/convert  { food: "돼지고기 김치찜", stage: 1|2|3 }  →  레시피 JSON
 import { STAGES } from "./rules.js";
 
+// AI 한 번 부를 때 기다리는 최대 시간. 어르신이 오래 기다리지 않도록.
+const TIMEOUT_MS = 25000;
+
 const CORS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
@@ -47,17 +50,30 @@ async function convertWithGemini(env, food, stageNo, stage) {
   let lastError = "";
   outer: for (const model of models) {
     for (let attempt = 0; attempt < 2; attempt++) {
-      res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
-          body: JSON.stringify({
-            contents: [{ role: "user", parts: [{ text: prompt }] }],
-            generationConfig: { responseMimeType: "application/json", temperature: 0.4 },
-          }),
-        },
-      );
+      try {
+        res = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
+            body: JSON.stringify({
+              contents: [{ role: "user", parts: [{ text: prompt }] }],
+              generationConfig: {
+                responseMimeType: "application/json",
+                temperature: 0.4,
+                // 레시피 변환은 깊은 추론이 필요 없어서, 생각 단계를 줄여 응답 시간을 줄인다.
+                thinkingConfig: { thinkingLevel: "low" },
+              },
+            }),
+            signal: AbortSignal.timeout(TIMEOUT_MS),
+          },
+        );
+      } catch {
+        // 너무 오래 걸리면 기다리지 않고 바로 다음 모델로 넘어간다.
+        res = null;
+        lastError = `${model} ${TIMEOUT_MS / 1000}초 안에 답이 없음`;
+        continue outer;
+      }
       if (res.ok) break outer;
       const detail = await res.json().catch(() => ({}));
       lastError = `${model} ${res.status} ${detail.error?.message || ""}`.trim();
@@ -65,7 +81,7 @@ async function convertWithGemini(env, food, stageNo, stage) {
       await new Promise((r) => setTimeout(r, 1500));
     }
   }
-  if (!res.ok) throw new Error(`Gemini 응답 ${lastError}`);
+  if (!res || !res.ok) throw new Error(`Gemini 응답 ${lastError}`);
 
   const data = await res.json();
   const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
