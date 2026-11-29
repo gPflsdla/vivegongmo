@@ -79,7 +79,7 @@ async function convertWithGemini(env, food, stageNo, stage) {
       } catch {
         // 너무 오래 걸리면 기다리지 않고 바로 다음 모델로 넘어간다.
         res = null;
-        lastError = `${model} ${TIMEOUT_MS / 1000}초 안에 답이 없음`;
+        lastError = [lastError, `${model} ${TIMEOUT_MS / 1000}초 안에 답이 없음`].filter(Boolean).join(" / ");
         continue outer;
       }
       if (res.ok) {
@@ -87,7 +87,7 @@ async function convertWithGemini(env, food, stageNo, stage) {
         break outer;
       }
       const detail = await res.json().catch(() => ({}));
-      lastError = `${model} ${res.status} ${detail.error?.message || ""}`.trim();
+      lastError = [lastError, `${model} ${res.status} ${(detail.error?.message || "").slice(0, 80)}`.trim()].filter(Boolean).join(" / ");
       if (res.status !== 503 && res.status !== 429) break; // 바빠서가 아니면 다음 모델로
       await new Promise((r) => setTimeout(r, 1500));
     }
@@ -125,6 +125,10 @@ function cleanRecipe(r) {
   if (!str(r.title) || ingredients.length === 0 || steps.length === 0 || steps.length > 8) {
     throw new FormatError("레시피 형식이 맞지 않아요.");
   }
+  // "넣어셔", "익혀셔요"처럼 잘못된 말끝 (#6)
+  if ([...steps, ...cautions].some((t) => /셔요?[.!]?$/.test(t))) {
+    throw new FormatError("문장 끝 말투가 어색해요.");
+  }
   if (ingredients.some((i) => looksLikePrep(i.name))) {
     throw new FormatError("재료 이름 칸에 손질법이 들어갔어요.");
   }
@@ -147,7 +151,7 @@ ${rules}
 [지켜야 할 것]
 - 이 단계 기준에서 벗어나는 조리법은 쓰지 마.
 - 어르신이 읽기 쉬운 짧은 문장으로 써. 전문 용어는 쓰지 마.
-- 모든 문장은 "~해요" 말투로 통일하고, 맞춤법과 띄어쓰기를 정확히 지켜.
+- 모든 문장은 "~해요" 말투로 통일하고, 맞춤법과 띄어쓰기를 정확히 지켜. 예: "넣어요", "볶아요", "썰어요", "익혀요". "넣어셔", "익혀셔요"처럼 쓰지 마.
 - 조리 단계는 7개 이하로.
 - 설명(summary)과 주의할 점에는 지금 단계에 맞는 표현만 써. 다른 단계의 말(약한 이, 잇몸, 혀)을 섞지 마.
 - 김치·깍두기·장아찌·젓갈처럼 보통 사 두거나 담가 둔 반찬은 새로 담그지 말고, 이미 있는 것을 손질하는 방법으로 바꿔.
