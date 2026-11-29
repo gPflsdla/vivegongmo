@@ -50,7 +50,7 @@ export default {
 
 async function convertWithGemini(env, food, stageNo, stage) {
   // 첫 모델이 바쁘면(503·429) 잠깐 쉬고 다시, 그래도 안 되면 예비 모델로 바꾼다.
-  const models = [env.GEMINI_MODEL || "gemini-3.8-flash", env.GEMINI_BACKUP_MODEL || "gemini-3.5-flash-lite"];
+  const models = [env.GEMINI_MODEL || "gemini-3.5-flash-lite", env.GEMINI_BACKUP_MODEL || "gemini-3.8-flash"];
   const prompt = buildPrompt(food, stageNo, stage);
 
   let res;
