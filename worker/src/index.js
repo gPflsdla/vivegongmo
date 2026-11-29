@@ -33,8 +33,15 @@ export default {
     if (!food || !stage) return json({ error: "음식 이름과 단계(1~3)를 보내 주세요." }, 400);
 
     try {
-      const recipe = await convertWithGemini(env, food, Number(body.stage), stage);
-      return json({ ...recipe, stage: Number(body.stage), stageLabel: stage.label });
+      // 형식이 어긋난 답이 오면 한 번만 다시 받는다. (#2)
+      let result;
+      try {
+        result = await convertWithGemini(env, food, Number(body.stage), stage);
+      } catch (err) {
+        if (!(err instanceof FormatError)) throw err;
+        result = await convertWithGemini(env, food, Number(body.stage), stage);
+      }
+      return json({ ...result.recipe, stage: Number(body.stage), stageLabel: stage.label, model: result.model });
     } catch (err) {
       return json({ error: `AI 변환 중 오류: ${err.message}` }, 502);
     }
@@ -47,6 +54,7 @@ async function convertWithGemini(env, food, stageNo, stage) {
   const prompt = buildPrompt(food, stageNo, stage);
 
   let res;
+  let usedModel = "";
   let lastError = "";
   outer: for (const model of models) {
     for (let attempt = 0; attempt < 2; attempt++) {
@@ -74,7 +82,10 @@ async function convertWithGemini(env, food, stageNo, stage) {
         lastError = `${model} ${TIMEOUT_MS / 1000}초 안에 답이 없음`;
         continue outer;
       }
-      if (res.ok) break outer;
+      if (res.ok) {
+        usedModel = model;
+        break outer;
+      }
       const detail = await res.json().catch(() => ({}));
       lastError = `${model} ${res.status} ${detail.error?.message || ""}`.trim();
       if (res.status !== 503 && res.status !== 429) break; // 바빠서가 아니면 다음 모델로
@@ -85,8 +96,39 @@ async function convertWithGemini(env, food, stageNo, stage) {
 
   const data = await res.json();
   const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
-  if (!text) throw new Error("Gemini가 빈 답을 보냈어요.");
-  return JSON.parse(text);
+  if (!text) throw new FormatError("Gemini가 빈 답을 보냈어요.");
+  let raw;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    throw new FormatError("Gemini 답이 JSON 형식이 아니에요.");
+  }
+  return { recipe: cleanRecipe(raw), model: usedModel };
+}
+
+class FormatError extends Error {}
+
+// AI 답을 화면에 그대로 쓰기 전에 형식을 검사하고 다듬는다. (#2)
+function cleanRecipe(r) {
+  const str = (v) => (typeof v === "string" ? v.trim() : "");
+  const EMPTY = /^\(?\s*(없음|없다|해당 ?없음|-|n\/a)\s*\)?$/i;
+  const ingredients = (Array.isArray(r.ingredients) ? r.ingredients : [])
+    .map((i) => ({ name: str(i?.name), amount: str(i?.amount), prep: str(i?.prep) }))
+    .map((i) => ({ ...i, prep: EMPTY.test(i.prep) ? "" : i.prep }))
+    .filter((i) => i.name);
+  const steps = (Array.isArray(r.steps) ? r.steps : []).map(str).filter(Boolean);
+  const cautions = (Array.isArray(r.cautions) ? r.cautions : []).map(str).filter(Boolean);
+
+  // 재료 이름 칸에 손질법 문장이 들어온 경우(예: "얇게 썰기")
+  const looksLikePrep = (n) =>
+    /(썰기|다지기|갈기|삶기|볶기|데치기|넣기|준비하기|썬다|다진다|간다|삶는다)$/.test(n) || /(크기로|길이로|두께로)/.test(n);
+  if (!str(r.title) || ingredients.length === 0 || steps.length === 0 || steps.length > 8) {
+    throw new FormatError("레시피 형식이 맞지 않아요.");
+  }
+  if (ingredients.some((i) => looksLikePrep(i.name))) {
+    throw new FormatError("재료 이름 칸에 손질법이 들어갔어요.");
+  }
+  return { title: str(r.title), summary: str(r.summary), ingredients, steps, cautions };
 }
 
 function buildPrompt(food, stageNo, stage) {
@@ -105,8 +147,17 @@ ${rules}
 [지켜야 할 것]
 - 이 단계 기준에서 벗어나는 조리법은 쓰지 마.
 - 어르신이 읽기 쉬운 짧은 문장으로 써. 전문 용어는 쓰지 마.
+- 모든 문장은 "~해요" 말투로 통일하고, 맞춤법과 띄어쓰기를 정확히 지켜.
 - 조리 단계는 7개 이하로.
+- 설명(summary)과 주의할 점에는 지금 단계에 맞는 표현만 써. 다른 단계의 말(약한 이, 잇몸, 혀)을 섞지 마.
+- 김치·깍두기·장아찌·젓갈처럼 보통 사 두거나 담가 둔 반찬은 새로 담그지 말고, 이미 있는 것을 손질하는 방법으로 바꿔.
+- 전분·찹쌀풀은 걸쭉하게만 할 뿐 모양을 굳히지 못해. 무스처럼 모양을 굳힐 때는 반드시 응고제를 쓰고, 응고제가 없으면 "굳힌다"고 쓰지 마.
+- 재료 이름 "무"(채소)와 요리 형태 "무스"를 헷갈리지 마.
 - 삼킴(연하) 문제나 질병에 대한 의학적 조언은 하지 마.
+
+[재료 칸 쓰는 법]
+- name에는 재료 이름만 써 (예: "돼지고기"). 써는 법이나 조리법은 쓰지 마.
+- 손질할 게 없으면 prep은 빈 문자열 ""로 둬. "없음"이라고 쓰지 마.
 
 [답 형식] 아래 JSON만 답해.
 {
