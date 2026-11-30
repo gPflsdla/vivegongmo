@@ -3,6 +3,9 @@
 // - POST /api/convert  { food: "돼지고기 김치찜", stage: 1|2|3 }  →  레시피 JSON
 import { STAGES } from "./rules.js";
 
+// 프롬프트·규칙을 바꾸면 이 값을 올려서 예전 저장 결과를 쓰지 않게 한다.
+const CACHE_VERSION = "v2-2026-11-30";
+
 // AI 한 번 부를 때 기다리는 최대 시간. 어르신이 오래 기다리지 않도록.
 const TIMEOUT_MS = 25000;
 
@@ -34,6 +37,11 @@ export default {
 
     try {
       // 형식이 어긋난 답이 오면 한 번만 다시 받는다. (#2)
+      // 같은 음식·단계는 저장해 둔 결과를 바로 돌려준다. (#9 무료 한도·속도)
+      const cacheKey = `${CACHE_VERSION}:${Number(body.stage)}:${food.replace(/\s+/g, "")}`;
+      const cached = env.CACHE ? await env.CACHE.get(cacheKey, "json") : null;
+      if (cached) return json({ ...cached, cached: true });
+
       let result;
       try {
         result = await convertWithGemini(env, food, Number(body.stage), stage);
@@ -41,7 +49,9 @@ export default {
         if (!(err instanceof FormatError)) throw err;
         result = await convertWithGemini(env, food, Number(body.stage), stage);
       }
-      return json({ ...result.recipe, stage: Number(body.stage), stageLabel: stage.label, model: result.model });
+      const out = { ...result.recipe, stage: Number(body.stage), stageLabel: stage.label, model: result.model };
+      if (env.CACHE) await env.CACHE.put(cacheKey, JSON.stringify(out), { expirationTtl: 60 * 60 * 24 * 30 });
+      return json({ ...out, cached: false });
     } catch (err) {
       return json({ error: `AI 변환 중 오류: ${err.message}` }, 502);
     }

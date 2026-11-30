@@ -6,6 +6,11 @@ compatibility_date = "2026-11-01"
 GEMINI_MODEL = "gemini-3.5-flash-lite"
 GEMINI_BACKUP_MODEL = "gemini-3.8-flash"
 
+# 변환 결과 저장소 (같은 음식·단계는 AI를 다시 부르지 않음)
+[[kv_namespaces]]
+binding = "CACHE"
+id = "4410402e42524f939a7bc0314417d558"
+
 # GEMINI_API_KEY 는 여기 쓰지 않고 secret 으로 넣는다:
 #   npx wrangler secret put GEMINI_API_KEY
 # 로컬 테스트는 worker/.dev.vars 파일에 GEMINI_API_KEY=... (깃허브에 안 올라감)
