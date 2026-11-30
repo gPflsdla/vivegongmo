@@ -42,14 +42,17 @@
         <div class="chips" id="today-chips"></div>
 
         <h2>무엇을 도와드릴까요?</h2>
-        <button class="big-card primary" id="say-food">
+        <div class="big-cards">
+          <button class="big-card primary" id="say-food">
           <span class="mic-circle" aria-hidden="true"></span>
           <span><strong>먹고 싶은 음식 말하기</strong><small>예: 된장찌개, 소불고기</small></span>
-        </button>
-        <button class="big-card" id="say-ing">
+          </button>
+          <button class="big-card" id="say-ing">
           <span class="mic-circle" aria-hidden="true"></span>
           <span><strong>집에 있는 재료 말하기</strong><small>예: 두부랑 애호박 있어요</small></span>
-        </button>
+          </button>
+
+        </div>
 
         <form class="type-row" id="type-form">
           <label for="type-input">글자로 쓰셔도 돼요</label>
@@ -96,6 +99,7 @@
         <h1 id="prep-title"></h1>
         <p class="sub" id="prep-summary"></p>
         <button class="btn outline" id="prep-read">소리로 들려 주기</button>
+        <div class="prep-grid">
         <div class="card">
           <h2>재료 (1인분)</h2>
           <ul class="ing-list" id="prep-ings"></ul>
@@ -107,6 +111,7 @@
         <div class="card" id="prep-nutri-wrap" hidden>
           <h2>원래 레시피 영양 (한 끼 기준)</h2>
           <div id="prep-nutri"></div>
+        </div>
         </div>
         <button class="btn primary big" id="prep-start">요리 시작하기</button>
         <p class="sub small" id="prep-source"></p>

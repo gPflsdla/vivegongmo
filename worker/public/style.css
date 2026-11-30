@@ -171,6 +171,27 @@ input[type="text"] {
 }
 .empty { padding: 18px; border-radius: 18px; background: var(--card); border: 2px dashed var(--line); }
 
+.big-cards, .prep-grid { display: flex; flex-direction: column; gap: 14px; }
+
+/* PC·태블릿: 휴대폰 화면을 기준으로 만들고, 넓은 화면에서는 나란히 놓는다 */
+@media (min-width: 900px) {
+  :root { font-size: 19px; }
+  .app { max-width: 1080px; padding: 40px 40px 60px; }
+  .screen { max-width: 640px; margin: 0 auto; width: 100%; }
+  [data-screen="home"], [data-screen="pick"], [data-screen="prep"], [data-screen="cook"] { max-width: 1000px; }
+  h1 { font-size: 34px; }
+  .big-cards { flex-direction: row; }
+  .big-cards .big-card { flex: 1; min-height: 140px; }
+  #pick-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; align-items: stretch; }
+  #pick-list .rec { margin: 0; }
+  #pick-list .rec > .btn { margin-top: auto; }
+  #pick-list .empty { grid-column: 1 / -1; }
+  .prep-grid { display: grid; grid-template-columns: 3fr 2fr; align-items: start; }
+  .prep-grid > .card:first-child { grid-row: span 2; }
+  .step-card { min-height: 360px; }
+  .step-text { font-size: 38px; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .spinner, .listen.on .mic-circle.big { animation: none; }
 }
