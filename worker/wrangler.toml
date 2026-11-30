@@ -2,6 +2,10 @@ name = "vivegongmo-api"
 main = "src/index.js"
 compatibility_date = "2026-11-01"
 
+# 화면 파일(public/)도 같은 Worker에서 함께 배포한다. /api/* 외의 주소는 이 파일들을 돌려준다.
+[assets]
+directory = "./public"
+
 [vars]
 GEMINI_MODEL = "gemini-3.5-flash-lite"
 GEMINI_BACKUP_MODEL = "gemini-3.8-flash"

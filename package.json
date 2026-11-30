@@ -4,13 +4,8 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "vite build",
-    "preview": "vite preview",
-    "fetch-recipes": "node --env-file=.env scripts/fetch-recipes.mjs",
-    "build-index": "node scripts/build-index.mjs"
-  },
-  "devDependencies": {
-    "vite": "^6.0.0"
+    "dev": "cd worker && npx wrangler dev",
+    "build-index": "node scripts/build-index.mjs",
+    "fetch-recipes": "node --env-file=.env scripts/fetch-recipes.mjs"
   }
 }

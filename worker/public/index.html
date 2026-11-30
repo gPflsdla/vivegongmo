@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#1f7a4d" />
+    <title>씹기 쉬운 레시피</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap" />
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <main id="app" class="app" aria-live="polite">
+      <!-- 1. 처음 설정 -->
+      <section class="screen" data-screen="setup" hidden>
+        <p class="eyebrow">처음 한 번만 정해요</p>
+        <h1>어르신께 맞춰 드릴게요</h1>
+        <p class="sub">이 폰에만 저장되고, 언제든 바꿀 수 있어요.</p>
+
+        <h2>평소에 어떻게 드시나요?</h2>
+        <div class="stage-list" id="stage-list"></div>
+
+        <h2>나이와 성별</h2>
+        <div class="chips" id="age-chips"></div>
+        <div class="chips" id="sex-chips"></div>
+
+        <h2>앓고 계신 병이 있나요? <span class="h-note">(여러 개)</span></h2>
+        <div class="chips" id="cond-chips"></div>
+        <p class="sub small">콩팥병이 있으시면 먹는 양을 의사·영양사 선생님과 꼭 상담하세요.</p>
+
+        <button class="btn primary big" id="save-setup">저장하고 시작하기</button>
+      </section>
+
+      <!-- 2. 홈 -->
+      <section class="screen" data-screen="home" hidden>
+        <header class="top">
+          <span class="brand">씹기 쉬운 레시피</span>
+          <button class="pill" id="stage-badge">잇몸 단계 · 바꾸기</button>
+        </header>
+
+        <h2>오늘 몸은 어떠세요?</h2>
+        <div class="chips" id="today-chips"></div>
+
+        <h2>무엇을 도와드릴까요?</h2>
+        <button class="big-card primary" id="say-food">
+          <span class="mic-circle" aria-hidden="true"></span>
+          <span><strong>먹고 싶은 음식 말하기</strong><small>예: 된장찌개, 소불고기</small></span>
+        </button>
+        <button class="big-card" id="say-ing">
+          <span class="mic-circle" aria-hidden="true"></span>
+          <span><strong>집에 있는 재료 말하기</strong><small>예: 두부랑 애호박 있어요</small></span>
+        </button>
+
+        <form class="type-row" id="type-form">
+          <label for="type-input">글자로 쓰셔도 돼요</label>
+          <div class="row">
+            <input id="type-input" type="text" autocomplete="off" placeholder="예: 돼지고기 김치찜" />
+            <button class="btn primary" type="submit">찾기</button>
+          </div>
+          <div class="chips small" id="type-mode">
+            <button type="button" class="chip on" data-mode="food" aria-pressed="true">음식 이름</button>
+            <button type="button" class="chip" data-mode="ingredients" aria-pressed="false">재료</button>
+          </div>
+        </form>
+        <p class="sub small">삼킬 때 사레가 자주 들리면 먼저 의사·치과 선생님과 상담하세요.</p>
+      </section>
+
+      <!-- 3. 듣기 · 말한 내용 확인 -->
+      <section class="screen" data-screen="confirm" hidden>
+        <button class="back" data-go="home">처음으로</button>
+        <div class="listen" id="listen-visual"><span class="mic-circle big" aria-hidden="true"></span></div>
+        <h1 class="center" id="confirm-title">듣고 있어요…</h1>
+        <p class="quote" id="confirm-quote"></p>
+        <div id="confirm-words-wrap" hidden>
+          <h2 id="confirm-words-title">찾을 재료</h2>
+          <div class="chips" id="confirm-words"></div>
+          <p class="sub small">틀린 재료는 눌러서 빼 주세요.</p>
+        </div>
+        <button class="btn primary big" id="confirm-ok" hidden>맞아요, 찾아 주세요</button>
+        <button class="btn outline" id="confirm-retry">다시 말하기</button>
+      </section>
+
+      <!-- 4. 추천 3개 -->
+      <section class="screen" data-screen="pick" hidden>
+        <button class="back" data-go="home">다시 말하기</button>
+        <h1>이 중에서 골라 주세요</h1>
+        <p class="sub" id="pick-sub"></p>
+        <div id="pick-list"></div>
+        <p class="sub small" id="pick-note"></p>
+      </section>
+
+      <!-- 5. 재료 준비 -->
+      <section class="screen" data-screen="prep" hidden>
+        <button class="back" data-go="pick">다른 메뉴 보기</button>
+        <span class="badge" id="prep-stage"></span>
+        <h1 id="prep-title"></h1>
+        <p class="sub" id="prep-summary"></p>
+        <button class="btn outline" id="prep-read">소리로 들려 주기</button>
+        <div class="card">
+          <h2>재료 (1인분)</h2>
+          <ul class="ing-list" id="prep-ings"></ul>
+        </div>
+        <div class="card warn" id="prep-cautions-wrap">
+          <h2>이것만 조심하세요</h2>
+          <ul id="prep-cautions"></ul>
+        </div>
+        <div class="card" id="prep-nutri-wrap" hidden>
+          <h2>원래 레시피 영양 (한 끼 기준)</h2>
+          <div id="prep-nutri"></div>
+        </div>
+        <button class="btn primary big" id="prep-start">요리 시작하기</button>
+        <p class="sub small" id="prep-source"></p>
+      </section>
+
+      <!-- 6. 요리 모드 -->
+      <section class="screen" data-screen="cook" hidden>
+        <header class="top">
+          <button class="back plain" id="cook-stop">그만하기</button>
+          <span class="brand small" id="cook-title"></span>
+        </header>
+        <p class="step-count" id="cook-count"></p>
+        <div class="progress" id="cook-progress"></div>
+        <div class="step-card">
+          <p class="step-text" id="cook-step"></p>
+          <button class="pill" id="cook-timer" hidden></button>
+        </div>
+        <button class="btn outline" id="cook-voice"></button>
+        <div class="row two">
+          <button class="btn outline big" id="cook-prev">이전</button>
+          <button class="btn primary big" id="cook-next">다음</button>
+        </div>
+      </section>
+
+      <!-- 7a. 기다림 -->
+      <section class="screen center-screen" data-screen="wait" hidden>
+        <div class="spinner" aria-hidden="true"></div>
+        <h1 class="center" id="wait-title">찾고 있어요</h1>
+        <p class="sub center">보통 10초 안에 끝나요</p>
+        <div class="card">
+          <p class="eyebrow">알고 계셨나요?</p>
+          <p id="wait-tip">찹쌀가루를 넣으면 국물이 걸쭉해져요.</p>
+        </div>
+        <button class="btn outline" id="wait-cancel">취소</button>
+      </section>
+
+      <!-- 7b. 오류 -->
+      <section class="screen center-screen" data-screen="error" hidden>
+        <div class="alert-circle" aria-hidden="true">!</div>
+        <h1 class="center" id="error-title">지금 쓰는 분이 많아요</h1>
+        <p class="sub center" id="error-text">잠시 후에 다시 눌러 주세요.</p>
+        <button class="btn primary big" id="error-retry">다시 하기</button>
+        <button class="btn outline" data-go="home">처음으로</button>
+      </section>
+    </main>
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>

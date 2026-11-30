@@ -1,0 +1,429 @@
+// 씹기 쉬운 레시피 — 화면 흐름
+// 처음 설정 → 홈 → 말한 내용 확인 → 추천 3개 → 재료 준비 → 요리 모드 (+ 기다림·오류)
+// 건강 정보(지병)는 서버에 저장하지 않고 이 기기(localStorage)에만 둔다.
+
+const $ = (sel) => document.querySelector(sel);
+
+// ---------- 상태 ----------
+const STAGES = [
+  { no: 1, label: "약한 이로 씹을 수 있어요", short: "약한 이 단계", hint: "나물·조림은 괜찮지만 질긴 고기는 힘들어요" },
+  { no: 2, label: "잇몸으로 으깰 수 있어요", short: "잇몸 단계", hint: "두부·계란찜처럼 부드러운 게 편해요" },
+  { no: 3, label: "혀로 으깰 수 있어요", short: "혀 단계", hint: "죽·미음처럼 씹지 않는 게 편해요" },
+];
+const AGES = [["65-74", "65~74세"], ["75+", "75세 이상"]];
+const SEXES = [["f", "여자"], ["m", "남자"]];
+const CONDS = [["hypertension", "고혈압"], ["diabetes", "당뇨"], ["dyslipidemia", "고지혈증"], ["none", "없어요"]];
+const TODAYS = [["ok", "괜찮아요"], ["indigestion", "소화가 잘 안 돼요"], ["sleep", "잠을 잘 못 잤어요"]];
+const TIPS = [
+  "찹쌀가루를 넣으면 국물이 걸쭉해져요.",
+  "시금치는 1분 데치면 잇몸으로도 으깨져요.",
+  "고기는 결 반대로 썰면 더 부드러워요.",
+  "국물은 건더기 위주로 드시면 덜 짜요.",
+];
+
+const store = {
+  get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* 저장 못 해도 이번엔 계속 쓴다 */ } },
+};
+
+const state = {
+  profile: store.get("vg-profile", null), // { stage, age, sex, conditions[] }
+  draft: null,
+  today: "ok",
+  mode: "food",
+  text: "",
+  words: [],
+  items: [],
+  recipe: null,
+  step: 0,
+  voice: true,
+  lastAction: null,
+  abort: null,
+};
+
+// ---------- 화면 전환 ----------
+function show(name) {
+  document.querySelectorAll("[data-screen]").forEach((s) => (s.hidden = s.dataset.screen !== name));
+  window.scrollTo(0, 0);
+  if (name !== "cook") stopSpeaking();
+}
+document.addEventListener("click", (e) => {
+  const go = e.target.closest("[data-go]");
+  if (go) show(go.dataset.go);
+});
+
+function el(tag, attrs = {}, ...kids) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === "class") n.className = v;
+    else if (k.startsWith("on")) n.addEventListener(k.slice(2), v);
+    else if (v !== false && v != null) n.setAttribute(k, v);
+  }
+  for (const kid of kids.flat()) if (kid != null) n.append(kid.nodeType ? kid : document.createTextNode(String(kid)));
+  return n;
+}
+
+function chipGroup(box, options, isOn, onPick) {
+  box.replaceChildren(
+    ...options.map(([value, label]) =>
+      el("button", { type: "button", class: "chip" + (isOn(value) ? " on" : ""), "aria-pressed": String(isOn(value)), onclick: () => onPick(value) }, label),
+    ),
+  );
+}
+
+// ---------- 1. 처음 설정 ----------
+function renderSetup() {
+  const d = state.draft;
+  $("#stage-list").replaceChildren(
+    ...STAGES.map((s) =>
+      el("button", { type: "button", class: "stage" + (d.stage === s.no ? " on" : ""), "aria-pressed": String(d.stage === s.no),
+        onclick: () => { d.stage = s.no; renderSetup(); } },
+        el("span", { class: "no" }, s.no),
+        el("span", {}, el("strong", {}, s.label), el("small", {}, s.hint))),
+    ),
+  );
+  chipGroup($("#age-chips"), AGES, (v) => d.age === v, (v) => { d.age = v; renderSetup(); });
+  chipGroup($("#sex-chips"), SEXES, (v) => d.sex === v, (v) => { d.sex = v; renderSetup(); });
+  chipGroup($("#cond-chips"), CONDS,
+    (v) => (v === "none" ? d.conditions.length === 0 && d.noneChosen : d.conditions.includes(v)),
+    (v) => {
+      if (v === "none") { d.conditions = []; d.noneChosen = true; }
+      else {
+        d.noneChosen = false;
+        d.conditions = d.conditions.includes(v) ? d.conditions.filter((c) => c !== v) : [...d.conditions, v];
+      }
+      renderSetup();
+    });
+  $("#save-setup").disabled = !(d.stage && d.age && d.sex);
+}
+function openSetup() {
+  state.draft = state.profile ? { ...state.profile, noneChosen: state.profile.conditions.length === 0 } : { stage: 2, age: null, sex: null, conditions: [], noneChosen: false };
+  renderSetup();
+  show("setup");
+}
+$("#save-setup").addEventListener("click", () => {
+  const { noneChosen, ...p } = state.draft;
+  state.profile = p;
+  store.set("vg-profile", p);
+  openHome();
+});
+
+// ---------- 2. 홈 ----------
+function openHome() {
+  const st = STAGES.find((s) => s.no === state.profile.stage);
+  $("#stage-badge").textContent = `${st.short} · 바꾸기`;
+  chipGroup($("#today-chips"), TODAYS, (v) => state.today === v, (v) => { state.today = v; openHome(); });
+  show("home");
+}
+$("#stage-badge").addEventListener("click", openSetup);
+$("#say-food").addEventListener("click", () => startListening("food"));
+$("#say-ing").addEventListener("click", () => startListening("ingredients"));
+$("#type-mode").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-mode]");
+  if (!b) return;
+  state.mode = b.dataset.mode;
+  $("#type-mode").querySelectorAll("[data-mode]").forEach((x) => {
+    const on = x.dataset.mode === state.mode;
+    x.classList.toggle("on", on);
+    x.setAttribute("aria-pressed", String(on));
+  });
+  $("#type-input").placeholder = state.mode === "food" ? "예: 돼지고기 김치찜" : "예: 두부, 애호박, 계란";
+});
+$("#type-form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const t = $("#type-input").value.trim();
+  if (t) findRecipes(state.mode, t);
+});
+
+// ---------- 3. 음성 입력 ----------
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let recog = null;
+
+function startListening(mode) {
+  state.mode = mode;
+  $("#confirm-words-wrap").hidden = true;
+  $("#confirm-ok").hidden = true;
+  $("#confirm-quote").textContent = "";
+  $("#confirm-title").textContent = mode === "food" ? "드시고 싶은 음식을 말씀해 주세요" : "집에 있는 재료를 말씀해 주세요";
+  show("confirm");
+  if (!SR) {
+    $("#confirm-title").textContent = "이 휴대폰에서는 말하기가 안 돼요";
+    $("#confirm-quote").textContent = "처음 화면에서 글자로 써 주세요.";
+    return;
+  }
+  recog?.abort();
+  recog = new SR();
+  recog.lang = "ko-KR";
+  recog.interimResults = true;
+  recog.maxAlternatives = 1;
+  $("#listen-visual").classList.add("on");
+  let finalText = "";
+  recog.onresult = (ev) => {
+    const t = [...ev.results].map((r) => r[0].transcript).join(" ");
+    $("#confirm-quote").textContent = `“${t}”`;
+    if (ev.results[ev.results.length - 1].isFinal) finalText = t;
+  };
+  recog.onerror = (ev) => {
+    $("#listen-visual").classList.remove("on");
+    $("#confirm-title").textContent = ev.error === "not-allowed" ? "마이크를 쓸 수 있게 허용해 주세요" : "잘 못 들었어요. 다시 말씀해 주세요";
+  };
+  recog.onend = () => {
+    $("#listen-visual").classList.remove("on");
+    if (finalText.trim()) previewWords(mode, finalText.trim());
+    else if (!$("#confirm-quote").textContent) $("#confirm-title").textContent = "잘 못 들었어요. 다시 말씀해 주세요";
+  };
+  recog.start();
+}
+$("#confirm-retry").addEventListener("click", () => startListening(state.mode));
+
+// 말한 내용을 확인받는다. 재료는 서버가 알아들은 재료를 칩으로 보여 준다.
+async function previewWords(mode, text) {
+  state.text = text;
+  $("#confirm-title").textContent = "이렇게 들었어요";
+  $("#confirm-quote").textContent = `“${text}”`;
+  $("#confirm-ok").hidden = false;
+  if (mode !== "ingredients") return;
+  try {
+    const data = await api("/api/recommend", { mode, text, profile: profileForApi(), today: todayForApi() });
+    state.words = data.words;
+    state.items = data.items;
+    renderWordChips();
+  } catch { /* 확인 버튼에서 다시 시도한다 */ }
+}
+function renderWordChips() {
+  $("#confirm-words-wrap").hidden = state.words.length === 0;
+  $("#confirm-words").replaceChildren(
+    ...state.words.map((w) =>
+      el("button", { type: "button", class: "chip on", "aria-label": `${w} 빼기`, onclick: () => {
+        state.words = state.words.filter((x) => x !== w);
+        state.items = null; // 재료가 바뀌었으니 다시 찾는다
+        renderWordChips();
+      } }, w)),
+  );
+}
+$("#confirm-ok").addEventListener("click", () => {
+  const text = state.mode === "ingredients" && state.words.length ? state.words.join(" ") : state.text;
+  if (state.mode === "ingredients" && state.items && state.items.length) renderPick();
+  else findRecipes(state.mode, text);
+});
+
+// ---------- 4. 추천 3개 ----------
+async function findRecipes(mode, text) {
+  state.mode = mode;
+  state.text = text;
+  state.lastAction = () => findRecipes(mode, text);
+  openWait("맞는 메뉴를 찾고 있어요");
+  try {
+    const data = await api("/api/recommend", { mode, text, profile: profileForApi(), today: todayForApi() }, true);
+    state.words = data.words;
+    state.items = data.items;
+    renderPick();
+  } catch (err) {
+    showError(err);
+  }
+}
+
+function bars(p) {
+  const row = (label, v) => [
+    el("span", {}, label),
+    el("span", { class: "bar" }, el("span", { style: `width:${Math.max(4, Math.min(100, v ?? 0))}%` })),
+    el("b", {}, v == null ? "-" : `${v}%`),
+  ];
+  return el("div", { class: "bars", role: "img", "aria-label": `한 끼 기준 열량 ${p.kcal}%, 단백질 ${p.protein}%, 나트륨 ${p.sodium}%` },
+    ...row("열량", p.kcal), ...row("단백질", p.protein), ...row("나트륨", p.sodium));
+}
+
+function renderPick() {
+  const list = $("#pick-list");
+  $("#pick-sub").textContent = state.mode === "ingredients"
+    ? `${state.words.join("·")}(으)로 만들 수 있어요`
+    : `‘${state.text}’와 비슷한 메뉴예요`;
+  const cards = state.items.map((it) =>
+    el("article", { class: "card rec" },
+      el("div", { class: "rec-head" },
+        el("div", {}, el("h2", { class: "rec-name" }, it.name), el("p", { class: "rec-line" }, it.line)),
+        el("div", { class: "badges" }, ...it.badges.map((b) => el("span", { class: "badge" + (/많아요|짠|기름|피하기/.test(b) ? " warn" : "") }, b)))),
+      it.matched.length ? el("p", { class: "have" }, `있는 재료  ${it.matched.join(", ")}`) : el("p", { class: "have" }, `주재료  ${it.mainIngredients.join(", ")}`),
+      it.missing.length ? el("p", { class: "need" }, `더 필요해요  ${it.missing.join(", ")}`) : null,
+      el("p", { class: "sub small" }, "한 끼 기준 영양"),
+      bars(it.mealPercent),
+      el("button", { class: "btn primary", onclick: () => convert({ recipeId: it.id, name: it.name }) }, "이걸로 할래요")),
+  );
+  if (state.mode === "food") {
+    cards.push(el("article", { class: "empty" },
+      el("p", { class: "sub" }, cards.length ? "찾는 메뉴가 없으면" : "레시피 모음에 딱 맞는 메뉴가 없어요."),
+      el("button", { class: "btn outline", onclick: () => convert({ food: state.text, name: state.text }) }, `‘${state.text}’ 그대로 바꾸기`)));
+  } else if (cards.length === 0) {
+    cards.push(el("p", { class: "empty" }, "이 재료로 만들 수 있는 메뉴를 못 찾았어요. 재료를 조금 더 말씀해 주세요."));
+  }
+  list.replaceChildren(...cards);
+  const notes = [...new Set(state.items.flatMap((i) => i.notes))];
+  $("#pick-note").textContent = notes.join(" ");
+  show("pick");
+}
+
+// ---------- 5. 재료 준비 ----------
+async function convert({ recipeId, food, name }) {
+  state.lastAction = () => convert({ recipeId, food, name });
+  const st = STAGES.find((s) => s.no === state.profile.stage);
+  openWait(`${name}를 ${st.short.replace(" 단계", "")}용으로 바꾸고 있어요`);
+  try {
+    const r = await api("/api/convert", { recipeId, food, stage: state.profile.stage, profile: profileForApi(), today: todayForApi() }, true);
+    state.recipe = r;
+    renderPrep();
+  } catch (err) {
+    showError(err);
+  }
+}
+
+function renderPrep() {
+  const r = state.recipe;
+  $("#prep-stage").textContent = `${r.stage}단계 · ${r.stageLabel}`;
+  $("#prep-title").textContent = r.title;
+  $("#prep-summary").textContent = r.summary;
+  $("#prep-ings").replaceChildren(
+    ...r.ingredients.map((i) => el("li", {}, el("b", {}, i.name), el("span", { class: "amt" }, i.amount), i.prep ? el("small", {}, i.prep) : null)),
+  );
+  $("#prep-cautions-wrap").hidden = r.cautions.length === 0;
+  $("#prep-cautions").replaceChildren(...r.cautions.map((c) => el("li", {}, c)));
+  const item = state.items?.find((i) => r.source && i.id === r.source.id);
+  $("#prep-nutri-wrap").hidden = !item;
+  if (item) $("#prep-nutri").replaceChildren(bars(item.mealPercent));
+  $("#prep-start").textContent = `요리 시작하기 (${r.steps.length}단계)`;
+  $("#prep-source").textContent = r.source
+    ? `식품의약품안전처 레시피 ‘${r.source.name}’를 농촌진흥청 안내서 기준으로 바꿨어요.`
+    : "농촌진흥청 「씹고, 삼키기 쉬운 채소 조리 안내서」 기준으로 바꿨어요.";
+  show("prep");
+}
+$("#prep-read").addEventListener("click", () => {
+  const r = state.recipe;
+  speak(`${r.title}. ${r.summary} 재료는 ${r.ingredients.map((i) => `${i.name} ${i.amount}`).join(", ")}입니다.`);
+});
+$("#prep-start").addEventListener("click", () => { state.step = 0; openCook(); });
+
+// ---------- 6. 요리 모드 ----------
+let wakeLock = null;
+let timer = null;
+
+async function openCook() {
+  show("cook");
+  try { wakeLock = await navigator.wakeLock?.request("screen"); } catch { /* 지원하지 않으면 넘어간다 */ }
+  renderStep();
+}
+function renderStep() {
+  const steps = state.recipe.steps;
+  const i = state.step;
+  $("#cook-title").textContent = state.recipe.title;
+  $("#cook-count").textContent = `${i + 1}단계 / 전체 ${steps.length}단계`;
+  $("#cook-progress").replaceChildren(...steps.map((_, k) => el("span", { class: k <= i ? "done" : "" })));
+  $("#cook-step").textContent = steps[i];
+  $("#cook-prev").disabled = i === 0;
+  $("#cook-next").textContent = i === steps.length - 1 ? "다 했어요" : "다음";
+  $("#cook-voice").textContent = state.voice ? "읽어 주는 중 · 끄기" : "읽어 주기 켜기";
+  clearTimer();
+  const m = steps[i].match(/(\d+)\s*분/);
+  $("#cook-timer").hidden = !m;
+  if (m) $("#cook-timer").textContent = `${m[1]}분 타이머 켜기`;
+  if (state.voice) speak(steps[i]);
+}
+$("#cook-prev").addEventListener("click", () => { if (state.step > 0) { state.step--; renderStep(); } });
+$("#cook-next").addEventListener("click", () => {
+  if (state.step < state.recipe.steps.length - 1) { state.step++; renderStep(); }
+  else { speak("다 됐어요. 포크로 눌러서 잘 으깨지는지 확인하고 드세요."); closeCook(); renderPrep(); }
+});
+$("#cook-voice").addEventListener("click", () => {
+  state.voice = !state.voice;
+  if (!state.voice) stopSpeaking();
+  renderStep();
+});
+$("#cook-stop").addEventListener("click", () => { closeCook(); show("prep"); });
+$("#cook-timer").addEventListener("click", () => {
+  const m = state.recipe.steps[state.step].match(/(\d+)\s*분/);
+  if (!m) return;
+  if (timer) { clearTimer(); $("#cook-timer").textContent = `${m[1]}분 타이머 켜기`; return; }
+  let left = Number(m[1]) * 60;
+  const btn = $("#cook-timer");
+  btn.classList.add("running");
+  const tick = () => {
+    btn.textContent = `${Math.floor(left / 60)}분 ${String(left % 60).padStart(2, "0")}초 남았어요 · 끄기`;
+    if (left-- <= 0) {
+      clearTimer();
+      btn.textContent = "시간이 다 됐어요";
+      speak("시간이 다 됐어요.");
+      navigator.vibrate?.([400, 200, 400]);
+    }
+  };
+  tick();
+  timer = setInterval(tick, 1000);
+});
+function clearTimer() {
+  if (timer) clearInterval(timer);
+  timer = null;
+  $("#cook-timer").classList.remove("running");
+}
+function closeCook() {
+  clearTimer();
+  stopSpeaking();
+  wakeLock?.release?.().catch(() => {});
+  wakeLock = null;
+}
+
+// ---------- 읽어 주기 ----------
+function speak(text) {
+  if (!("speechSynthesis" in window)) return;
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = "ko-KR";
+  u.rate = 0.9;
+  speechSynthesis.speak(u);
+}
+function stopSpeaking() {
+  if ("speechSynthesis" in window) speechSynthesis.cancel();
+}
+
+// ---------- 기다림 · 오류 ----------
+function openWait(title) {
+  $("#wait-title").textContent = title;
+  $("#wait-tip").textContent = TIPS[Math.floor(Math.random() * TIPS.length)];
+  show("wait");
+}
+$("#wait-cancel").addEventListener("click", () => { state.abort?.abort(); show("home"); });
+$("#error-retry").addEventListener("click", () => state.lastAction?.());
+
+function showError(err) {
+  if (err.name === "AbortError") return;
+  const busy = /429|503|많아요|시간 안에/.test(err.message);
+  const offline = err.offline || !navigator.onLine;
+  $("#error-title").textContent = offline ? "인터넷이 연결되지 않았어요" : busy ? "지금 쓰는 분이 많아요" : "잠깐 문제가 생겼어요";
+  $("#error-text").textContent = offline ? "인터넷 연결을 확인해 주세요." : "잠시 후에 다시 눌러 주세요.";
+  show("error");
+}
+
+// ---------- 서버 ----------
+function profileForApi() {
+  const p = state.profile;
+  return { sex: p.sex, age: p.age, conditions: p.conditions };
+}
+function todayForApi() {
+  return state.today === "ok" ? [] : [state.today];
+}
+async function api(path, body, cancellable = false) {
+  const ctrl = new AbortController();
+  if (cancellable) state.abort = ctrl;
+  let res;
+  try {
+    res = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: ctrl.signal });
+  } catch (e) {
+    if (e.name === "AbortError") throw e;
+    const err = new Error("network");
+    err.offline = true;
+    throw err;
+  }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+  return data;
+}
+
+// ---------- 시작 ----------
+if (state.profile) openHome();
+else openSetup();

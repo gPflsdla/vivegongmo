@@ -59,7 +59,7 @@
 
 | 구성 | 사용 기술 |
 | --- | --- |
-| 화면 | HTML · CSS · JavaScript (Vite) |
+| 화면 | HTML · CSS · JavaScript (빌드 없이, Worker가 함께 배포) |
 | 배포 | Cloudflare Pages |
 | API 중계 | Cloudflare Workers (Gemini API 키 보호) |
 | AI | Google Gemini (JSON 형식 응답) |
@@ -70,24 +70,24 @@
 ## 실행 방법
 
 ```bash
-npm install
-
-# 1) 식약처 레시피 받아 두기 (.env 에 FOODSAFETY_API_KEY 필요, 한 번만)
+# 1) 식약처 레시피 받아 두기 (.env 에 FOODSAFETY_API_KEY 필요, 한 번만) → 추천용 색인 만들기
 npm run fetch-recipes
+npm run build-index
 
-# 2) AI 중계 서버 (worker/.dev.vars 에 GEMINI_API_KEY 필요)
-cd worker && npx wrangler dev
-
-# 3) 화면 (다른 터미널에서)
+# 2) 화면 + 서버 함께 실행 (worker/.dev.vars 에 GEMINI_API_KEY 필요) → http://localhost:8787
 npm run dev
 ```
 
+배포: `main` 브랜치에 push하면 Cloudflare가 자동으로 배포한다 → https://vivegongmo-api.2003lynn.workers.dev
+
 | 폴더 | 내용 |
 | --- | --- |
-| `index.html`, `src/` | 화면 |
+| `worker/public/` | 화면 (index.html, style.css, app.js) |
 | `worker/` | Cloudflare Workers 중계 서버 (Gemini 호출) |
 | `worker/src/rules.js` | 씹는 힘 3단계 규칙표 |
 | `scripts/fetch-recipes.mjs` | 식약처 레시피 DB 내려받기 |
+| `scripts/build-index.mjs` | 레시피 → 추천용 색인(`worker/src/recipes.js`) |
+| `worker/src/recommend.js`, `nutrition.js` | 재료·몸 상태로 추천, 한 끼 영양 계산 |
 | `docs/decision-log.md` | 개발 판단 기록 |
 
 ## Todo
