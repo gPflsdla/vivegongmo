@@ -1,10 +1,12 @@
 // Cloudflare Workers 중계 서버
 // - Gemini API 키를 화면 코드에 노출하지 않기 위해 이 서버에서만 Gemini를 부른다.
-// - POST /api/convert  { food: "돼지고기 김치찜", stage: 1|2|3 }  →  레시피 JSON
+// - POST /api/recommend { mode: "ingredients"|"food", text, profile, today } → 식약처 레시피 3개
+// - POST /api/convert   { recipeId 또는 food, stage: 1|2|3, profile, today } → 바뀐 레시피 JSON
 import { STAGES } from "./rules.js";
+import { recommend, findRecipe } from "./recommend.js";
 
 // 프롬프트·규칙을 바꾸면 이 값을 올려서 예전 저장 결과를 쓰지 않게 한다.
-const CACHE_VERSION = "v2-2026-11-30";
+const CACHE_VERSION = "v3-2026-11-30";
 
 // AI 한 번 부를 때 기다리는 최대 시간. 어르신이 오래 기다리지 않도록.
 const TIMEOUT_MS = 25000;
@@ -20,7 +22,7 @@ export default {
     if (request.method === "OPTIONS") return new Response(null, { headers: CORS });
 
     const url = new URL(request.url);
-    if (url.pathname !== "/api/convert" || request.method !== "POST") {
+    if (request.method !== "POST" || !["/api/convert", "/api/recommend"].includes(url.pathname)) {
       return json({ error: "없는 주소예요." }, 404);
     }
 
@@ -30,26 +32,46 @@ export default {
     } catch {
       return json({ error: "요청 형식이 올바르지 않아요." }, 400);
     }
+    const profile = cleanProfile(body.profile);
+    const today = cleanToday(body.today);
 
-    const food = String(body.food || "").trim().slice(0, 50);
+    // 재료·음식 이름으로 식약처 레시피 3개 추천 (AI 없이 데이터로)
+    if (url.pathname === "/api/recommend") {
+      const mode = body.mode === "food" ? "food" : "ingredients";
+      const text = String(body.text || "").trim().slice(0, 100);
+      if (!text) return json({ error: "재료나 음식 이름을 말씀해 주세요." }, 400);
+      return json(recommend({ mode, text, profile, today }));
+    }
+
+    const recipe = body.recipeId ? findRecipe(body.recipeId) : null;
+    const food = recipe ? recipe.name : String(body.food || "").trim().slice(0, 50);
     const stage = STAGES[body.stage];
     if (!food || !stage) return json({ error: "음식 이름과 단계(1~3)를 보내 주세요." }, 400);
 
     try {
-      // 형식이 어긋난 답이 오면 한 번만 다시 받는다. (#2)
-      // 같은 음식·단계는 저장해 둔 결과를 바로 돌려준다. (#9 무료 한도·속도)
-      const cacheKey = `${CACHE_VERSION}:${Number(body.stage)}:${food.replace(/\s+/g, "")}`;
+      // 같은 음식·단계·몸 상태는 저장해 둔 결과를 바로 돌려준다. (#9 무료 한도·속도)
+      const who = [...profile.conditions, ...today].sort().join(",") || "-";
+      const what = recipe ? `r${recipe.id}` : food.replace(/\s+/g, "");
+      const cacheKey = `${CACHE_VERSION}:${Number(body.stage)}:${what}:${who}`;
       const cached = env.CACHE ? await env.CACHE.get(cacheKey, "json") : null;
       if (cached) return json({ ...cached, cached: true });
 
+      const extra = { recipe, health: healthLines(profile, today) };
+      // 형식이 어긋난 답이 오면 한 번만 다시 받는다. (#2)
       let result;
       try {
-        result = await convertWithGemini(env, food, Number(body.stage), stage);
+        result = await convertWithGemini(env, food, Number(body.stage), stage, extra);
       } catch (err) {
         if (!(err instanceof FormatError)) throw err;
-        result = await convertWithGemini(env, food, Number(body.stage), stage);
+        result = await convertWithGemini(env, food, Number(body.stage), stage, extra);
       }
-      const out = { ...result.recipe, stage: Number(body.stage), stageLabel: stage.label, model: result.model };
+      const out = {
+        ...result.recipe,
+        stage: Number(body.stage),
+        stageLabel: stage.label,
+        model: result.model,
+        source: recipe ? { id: recipe.id, name: recipe.name, nutrition: recipe.nutrition, tip: recipe.tip } : null,
+      };
       if (env.CACHE) await env.CACHE.put(cacheKey, JSON.stringify(out), { expirationTtl: 60 * 60 * 24 * 30 });
       return json({ ...out, cached: false });
     } catch (err) {
@@ -58,10 +80,35 @@ export default {
   },
 };
 
-async function convertWithGemini(env, food, stageNo, stage) {
+const CONDITIONS = ["hypertension", "diabetes", "dyslipidemia"];
+const TODAY = ["indigestion", "sleep"];
+function cleanProfile(p = {}) {
+  return {
+    sex: p.sex === "m" ? "m" : "f",
+    age: p.age === "65-74" ? "65-74" : "75+",
+    conditions: (Array.isArray(p.conditions) ? p.conditions : []).filter((c) => CONDITIONS.includes(c)),
+  };
+}
+function cleanToday(t) {
+  return (Array.isArray(t) ? t : []).filter((x) => TODAY.includes(x));
+}
+
+// 몸 상태에 맞춘 조리 지시 (일반 식생활 안내 수준, 치료식 아님)
+function healthLines(profile, today) {
+  const lines = [];
+  const c = new Set(profile.conditions);
+  if (c.has("hypertension")) lines.push("혈압이 높으신 분: 간장·소금·된장·젓갈은 원래보다 줄이고, 국물은 적게 드시도록 해.");
+  if (c.has("diabetes")) lines.push("당뇨가 있으신 분: 설탕·물엿·꿀은 줄이고, 밥·면·떡은 적게 곁들이도록 해.");
+  if (c.has("dyslipidemia")) lines.push("콜레스테롤이 높으신 분: 기름을 줄이고 튀기기 대신 찌기·삶기·끓이기를 써.");
+  if (today.includes("indigestion")) lines.push("오늘 소화가 잘 안 되는 분: 튀기기·볶기 대신 찌기·데치기·끓이기를 쓰고, 맵고 자극적인 양념은 줄이고, 양은 조금 적게.");
+  if (today.includes("sleep")) lines.push("오늘 잠을 잘 못 잔 분: 커피·녹차처럼 카페인이 든 재료는 쓰지 마.");
+  return lines;
+}
+
+async function convertWithGemini(env, food, stageNo, stage, extra = {}) {
   // 첫 모델이 바쁘면(503·429) 잠깐 쉬고 다시, 그래도 안 되면 예비 모델로 바꾼다.
   const models = [env.GEMINI_MODEL || "gemini-3.5-flash-lite", env.GEMINI_BACKUP_MODEL || "gemini-3.8-flash"];
-  const prompt = buildPrompt(food, stageNo, stage);
+  const prompt = buildPrompt(food, stageNo, stage, extra);
 
   let res;
   let usedModel = "";
@@ -145,14 +192,21 @@ function cleanRecipe(r) {
   return { title: str(r.title), summary: str(r.summary), ingredients, steps, cautions };
 }
 
-function buildPrompt(food, stageNo, stage) {
+function buildPrompt(food, stageNo, stage, extra = {}) {
   const rules = stage.rules.length ? stage.rules.map((r) => `- ${r}`).join("\n") : "- (규칙 정리 중)";
   const avoid = stage.avoid.length ? stage.avoid.join(", ") : "(정리 중)";
   return `너는 씹기가 불편한 어르신을 위한 요리 도우미야.
 아래 음식을 1인분 레시피로, "${stageNo}단계: ${stage.label}"에 맞게 바꿔 줘.
 
 음식: ${food}
-
+${extra.recipe ? `
+[원래 레시피 — 식품의약품안전처 레시피 DB. 이 재료와 순서를 바탕으로 바꿔 줘]
+재료: ${extra.recipe.ingredientsText.replace(/\n/g, " / ")}
+만드는 법: ${extra.recipe.steps.map((t, i) => `${i + 1}) ${t.replace(/^\d+\.\s*/, "").replace(/\s*\n\s*/g, " ")}`).join(" ")}
+` : ""}${extra.health && extra.health.length ? `
+[몸 상태에 맞춘 조리]
+${extra.health.map((h) => `- ${h}`).join("\n")}
+` : ""}
 [단계 기준]
 ${stage.shape}
 ${rules}
