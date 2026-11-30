@@ -1,19 +1,27 @@
 // 씹기 쉬운 레시피 — 화면 흐름
-// 처음 설정 → 홈 → 말한 내용 확인 → 추천 3개 → 재료 준비 → 요리 모드 (+ 기다림·오류)
+// 첫 화면 → 처음 설정(3단계) → 홈 → 말한 내용 확인 → 추천 3개 → 재료 준비 → 요리 모드 (+ 기다림·오류)
 // 건강 정보(지병)는 서버에 저장하지 않고 이 기기(localStorage)에만 둔다.
+import { dishIcon, ingIcon, iconUrl } from "/food-icons.js";
 
 const $ = (sel) => document.querySelector(sel);
 
 // ---------- 상태 ----------
 const STAGES = [
-  { no: 1, label: "약한 이로 씹을 수 있어요", short: "약한 이 단계", hint: "나물·조림은 괜찮지만 질긴 고기는 힘들어요" },
-  { no: 2, label: "잇몸으로 으깰 수 있어요", short: "잇몸 단계", hint: "두부·계란찜처럼 부드러운 게 편해요" },
-  { no: 3, label: "혀로 으깰 수 있어요", short: "혀 단계", hint: "죽·미음처럼 씹지 않는 게 편해요" },
+  { no: 1, label: "약한 이로 씹을 수 있어요", short: "약한 이 단계", hint: "나물·조림은 괜찮아요" },
+  { no: 2, label: "잇몸으로 으깰 수 있어요", short: "잇몸 단계", hint: "두부·계란찜이 편해요" },
+  { no: 3, label: "혀로 으깰 수 있어요", short: "혀 단계", hint: "죽·미음이 편해요" },
 ];
 const AGES = [["65-74", "65~74세"], ["75+", "75세 이상"]];
 const SEXES = [["f", "여자"], ["m", "남자"]];
-const CONDS = [["hypertension", "고혈압"], ["diabetes", "당뇨"], ["dyslipidemia", "고지혈증"], ["none", "없어요"]];
-const TODAYS = [["ok", "괜찮아요"], ["indigestion", "소화가 잘 안 돼요"], ["sleep", "잠을 잘 못 잤어요"]];
+const CONDS = [
+  ["hypertension", "고혈압", "cond_고혈압", "pink"],
+  ["diabetes", "당뇨", "cond_당뇨", "sky"],
+  ["dyslipidemia", "고지혈증", "cond_고지혈증", "butter"],
+  ["none", "없어요", "cond_없어요", "mint"],
+];
+const TODAYS = [["ok", "괜찮아요"], ["indigestion", "소화가 안 돼요"], ["sleep", "잠을 못 잤어요"]];
+const MENUS = [["된장찌개", "butter"], ["계란찜", "peach"], ["시금치나물", "mint"]];
+const TILE_COLORS = ["mint", "peach", "butter", "sky", "pink"];
 const TIPS = [
   "찹쌀가루를 넣으면 국물이 걸쭉해져요.",
   "시금치는 1분 데치면 잇몸으로도 으깨져요.",
@@ -29,6 +37,7 @@ const store = {
 const state = {
   profile: store.get("vg-profile", null), // { stage, age, sex, conditions[] }
   draft: null,
+  page: 1,
   today: "ok",
   mode: "food",
   text: "",
@@ -41,7 +50,7 @@ const state = {
   abort: null,
 };
 
-// ---------- 화면 전환 ----------
+// ---------- 공통 ----------
 function show(name) {
   document.querySelectorAll("[data-screen]").forEach((s) => (s.hidden = s.dataset.screen !== name));
   window.scrollTo(0, 0);
@@ -49,7 +58,9 @@ function show(name) {
 }
 document.addEventListener("click", (e) => {
   const go = e.target.closest("[data-go]");
-  if (go) show(go.dataset.go);
+  if (!go) return;
+  if (go.dataset.go === "home") openHome();
+  else show(go.dataset.go);
 });
 
 function el(tag, attrs = {}, ...kids) {
@@ -62,57 +73,100 @@ function el(tag, attrs = {}, ...kids) {
   for (const kid of kids.flat()) if (kid != null) n.append(kid.nodeType ? kid : document.createTextNode(String(kid)));
   return n;
 }
+const img = (icon, alt = "") => el("img", { src: iconUrl(icon), alt, loading: "lazy", draggable: "false" });
+const artBox = (icon, color, cls = "") => el("div", { class: `art-box ${color} ${cls}` }, el("div", { class: "art" }, img(icon)));
 
-function chipGroup(box, options, isOn, onPick) {
+function chipGroup(box, options, isOn, onPick, cls = "chip") {
   box.replaceChildren(
     ...options.map(([value, label]) =>
-      el("button", { type: "button", class: "chip" + (isOn(value) ? " on" : ""), "aria-pressed": String(isOn(value)), onclick: () => onPick(value) }, label),
+      el("button", { type: "button", class: cls + (isOn(value) ? " on" : ""), "aria-pressed": String(isOn(value)), onclick: () => onPick(value) }, label),
     ),
   );
 }
 
-// ---------- 1. 처음 설정 ----------
+// 마스코트 그림 채우기 (첫 화면·기다림·오류)
+function fillMascots() {
+  document.querySelectorAll(".art[data-mood]").forEach((a) => {
+    if (!a.firstChild) a.append(img(`mascot_${a.dataset.mood}`));
+  });
+}
+
+// ---------- 0. 첫 화면 ----------
+$("#intro-start").addEventListener("click", () => openSetup());
+
+// ---------- 1. 처음 설정 (씹는 힘 → 나이·성별 → 지병) ----------
 function renderSetup() {
   const d = state.draft;
+  const p = state.page;
+  document.querySelectorAll(".setup-page").forEach((x) => (x.hidden = Number(x.dataset.page) !== p));
+  $("#setup-bar").style.width = `${(p / 3) * 100}%`;
+  $("#setup-count").textContent = `${p} / 3`;
+  $("#setup-back").hidden = p === 1 && !state.profile;
+
   $("#stage-list").replaceChildren(
     ...STAGES.map((s) =>
       el("button", { type: "button", class: "stage" + (d.stage === s.no ? " on" : ""), "aria-pressed": String(d.stage === s.no),
         onclick: () => { d.stage = s.no; renderSetup(); } },
-        el("span", { class: "no" }, s.no),
+        el("span", { class: "ic-wrap" }, img(`stage_${s.no}`)),
         el("span", {}, el("strong", {}, s.label), el("small", {}, s.hint))),
     ),
   );
   chipGroup($("#age-chips"), AGES, (v) => d.age === v, (v) => { d.age = v; renderSetup(); });
   chipGroup($("#sex-chips"), SEXES, (v) => d.sex === v, (v) => { d.sex = v; renderSetup(); });
-  chipGroup($("#cond-chips"), CONDS,
-    (v) => (v === "none" ? d.conditions.length === 0 && d.noneChosen : d.conditions.includes(v)),
-    (v) => {
-      if (v === "none") { d.conditions = []; d.noneChosen = true; }
-      else {
-        d.noneChosen = false;
-        d.conditions = d.conditions.includes(v) ? d.conditions.filter((c) => c !== v) : [...d.conditions, v];
-      }
-      renderSetup();
-    });
-  $("#save-setup").disabled = !(d.stage && d.age && d.sex);
+  const condOn = (v) => (v === "none" ? d.conditions.length === 0 && d.noneChosen : d.conditions.includes(v));
+  $("#cond-chips").replaceChildren(
+    ...CONDS.map(([v, label, icon, color]) =>
+      el("button", { type: "button", class: "cond" + (condOn(v) ? " on" : ""), "aria-pressed": String(condOn(v)),
+        onclick: () => {
+          if (v === "none") { d.conditions = []; d.noneChosen = true; }
+          else {
+            d.noneChosen = false;
+            d.conditions = d.conditions.includes(v) ? d.conditions.filter((c) => c !== v) : [...d.conditions, v];
+          }
+          renderSetup();
+        } },
+        artBox(icon, color), label)),
+  );
+
+  const ready = p === 1 ? !!d.stage : p === 2 ? !!(d.age && d.sex) : d.conditions.length > 0 || d.noneChosen;
+  $("#setup-next").disabled = !ready;
+  $("#setup-next").textContent = p === 3 ? "다 됐어요" : "다음";
 }
 function openSetup() {
-  state.draft = state.profile ? { ...state.profile, noneChosen: state.profile.conditions.length === 0 } : { stage: 2, age: null, sex: null, conditions: [], noneChosen: false };
+  state.draft = state.profile
+    ? { ...state.profile, noneChosen: state.profile.conditions.length === 0 }
+    : { stage: 2, age: null, sex: null, conditions: [], noneChosen: false };
+  state.page = 1;
   renderSetup();
   show("setup");
 }
-$("#save-setup").addEventListener("click", () => {
+$("#setup-next").addEventListener("click", () => {
+  if (state.page < 3) { state.page++; renderSetup(); window.scrollTo(0, 0); return; }
   const { noneChosen, ...p } = state.draft;
   state.profile = p;
   store.set("vg-profile", p);
   openHome();
 });
+$("#setup-back").addEventListener("click", () => {
+  if (state.page > 1) { state.page--; renderSetup(); }
+  else openHome();
+});
 
 // ---------- 2. 홈 ----------
+function greeting() {
+  const h = new Date().getHours();
+  return h < 11 ? "좋은 아침이에요" : h < 17 ? "좋은 오후예요" : "좋은 저녁이에요";
+}
 function openHome() {
+  if (!state.profile) { show("intro"); return; }
   const st = STAGES.find((s) => s.no === state.profile.stage);
-  $("#stage-badge").textContent = `${st.short} · 바꾸기`;
+  $("#hello").textContent = greeting();
+  $("#stage-badge").textContent = `${st.short} ›`;
   chipGroup($("#today-chips"), TODAYS, (v) => state.today === v, (v) => { state.today = v; openHome(); });
+  $("#menu-row").replaceChildren(
+    ...MENUS.map(([name, color]) =>
+      el("button", { type: "button", class: "menu", onclick: () => findRecipes("food", name) }, artBox(dishIcon(name), color), name)),
+  );
   show("home");
 }
 $("#stage-badge").addEventListener("click", openSetup);
@@ -127,7 +181,7 @@ $("#type-mode").addEventListener("click", (e) => {
     x.classList.toggle("on", on);
     x.setAttribute("aria-pressed", String(on));
   });
-  $("#type-input").placeholder = state.mode === "food" ? "예: 돼지고기 김치찜" : "예: 두부, 애호박, 계란";
+  $("#type-input").placeholder = state.mode === "food" ? "글자로 찾기 (예: 김치찜)" : "글자로 찾기 (예: 두부, 애호박)";
 });
 $("#type-form").addEventListener("submit", (e) => {
   e.preventDefault();
@@ -176,7 +230,7 @@ function startListening(mode) {
 }
 $("#confirm-retry").addEventListener("click", () => startListening(state.mode));
 
-// 말한 내용을 확인받는다. 재료는 서버가 알아들은 재료를 칩으로 보여 준다.
+// 말한 내용을 확인받는다. 재료는 서버가 알아들은 재료를 그림과 함께 보여 준다.
 async function previewWords(mode, text) {
   state.text = text;
   $("#confirm-title").textContent = "이렇게 들었어요";
@@ -194,11 +248,11 @@ function renderWordChips() {
   $("#confirm-words-wrap").hidden = state.words.length === 0;
   $("#confirm-words").replaceChildren(
     ...state.words.map((w) =>
-      el("button", { type: "button", class: "chip on", "aria-label": `${w} 빼기`, onclick: () => {
+      el("button", { type: "button", class: "word", "aria-label": `${w} 빼기`, onclick: () => {
         state.words = state.words.filter((x) => x !== w);
         state.items = null; // 재료가 바뀌었으니 다시 찾는다
         renderWordChips();
-      } }, w)),
+      } }, img(ingIcon(w)), w, el("span", { class: "x", "aria-hidden": "true" }, "✕"))),
   );
 }
 $("#confirm-ok").addEventListener("click", () => {
@@ -232,44 +286,53 @@ function bars(p) {
   return el("div", { class: "bars", role: "img", "aria-label": `한 끼 기준 열량 ${p.kcal}%, 단백질 ${p.protein}%, 나트륨 ${p.sodium}%` },
     ...row("열량", p.kcal), ...row("단백질", p.protein), ...row("나트륨", p.sodium));
 }
+const miniIngs = (names, need = false) =>
+  el("div", { class: "mini-ings" }, ...names.map((n) => el("span", { class: "mini" + (need ? " need" : "") }, img(ingIcon(n)), n)));
 
 function renderPick() {
-  const list = $("#pick-list");
   $("#pick-sub").textContent = state.mode === "ingredients"
     ? `${state.words.join("·")}(으)로 만들 수 있어요`
     : `‘${state.text}’와 비슷한 메뉴예요`;
-  const cards = state.items.map((it) =>
-    el("article", { class: "card rec" },
-      el("div", { class: "rec-head" },
-        el("div", {}, el("h2", { class: "rec-name" }, it.name), el("p", { class: "rec-line" }, it.line)),
-        el("div", { class: "badges" }, ...it.badges.map((b) => el("span", { class: "badge" + (/많아요|짠|기름|피하기/.test(b) ? " warn" : "") }, b)))),
-      it.matched.length ? el("p", { class: "have" }, `있는 재료  ${it.matched.join(", ")}`) : el("p", { class: "have" }, `주재료  ${it.mainIngredients.join(", ")}`),
-      it.missing.length ? el("p", { class: "need" }, `더 필요해요  ${it.missing.join(", ")}`) : null,
-      el("p", { class: "sub small" }, "한 끼 기준 영양"),
-      bars(it.mealPercent),
-      el("button", { class: "btn primary", onclick: () => convert({ recipeId: it.id, name: it.name }) }, "이걸로 할래요")),
-  );
+  const cards = state.items.map((it, k) => {
+    const mp = it.mealPercent || {};
+    const salty = it.badges.some((b) => /짠/.test(b));
+    return el("article", { class: "card rec" },
+      el("div", { class: `art-box ${TILE_COLORS[k % TILE_COLORS.length]}` },
+        el("div", { class: "badges" }, ...it.badges.map((b) => el("span", { class: "badge" + (/많아요|짠|기름|피하기/.test(b) ? " warn" : "") }, b))),
+        el("div", { class: "art" }, img(dishIcon(it.name, it.category, it.method), it.name))),
+      el("div", { class: "rec-body" },
+        el("div", { class: "rec-head" }, el("h2", { class: "rec-name" }, it.name), el("p", { class: "rec-line" }, it.line)),
+        it.matched.length
+          ? el("div", { class: "ing-row" }, el("span", {}, "집에 있어요"), miniIngs(it.matched))
+          : el("div", { class: "ing-row" }, el("span", {}, "주재료"), miniIngs(it.mainIngredients)),
+        it.missing.length ? el("div", { class: "ing-row" }, el("span", {}, "더 필요해요"), miniIngs(it.missing, true)) : null,
+        el("div", { class: "stats", "aria-label": "한 끼 기준 영양" },
+          it.nutrition?.kcal != null ? el("span", { class: "stat" }, `🔥 ${Math.round(it.nutrition.kcal)}kcal`) : null,
+          mp.protein != null ? el("span", { class: "stat" }, `단백질 한 끼 ${mp.protein}%`) : null,
+          mp.sodium != null ? el("span", { class: "stat" + (salty ? " warn" : "") }, `나트륨 한 끼 ${mp.sodium}%`) : null),
+        el("button", { class: "btn primary", onclick: () => convert({ recipeId: it.id, name: it.name, icon: dishIcon(it.name, it.category, it.method) }) }, "이걸로 할래요")));
+  });
   if (state.mode === "food") {
     cards.push(el("article", { class: "empty" },
       el("p", { class: "sub" }, cards.length ? "찾는 메뉴가 없으면" : "레시피 모음에 딱 맞는 메뉴가 없어요."),
-      el("button", { class: "btn outline", onclick: () => convert({ food: state.text, name: state.text }) }, `‘${state.text}’ 그대로 바꾸기`)));
+      el("button", { class: "btn outline", onclick: () => convert({ food: state.text, name: state.text, icon: dishIcon(state.text) }) }, `‘${state.text}’ 그대로 바꾸기`)));
   } else if (cards.length === 0) {
     cards.push(el("p", { class: "empty" }, "이 재료로 만들 수 있는 메뉴를 못 찾았어요. 재료를 조금 더 말씀해 주세요."));
   }
-  list.replaceChildren(...cards);
+  $("#pick-list").replaceChildren(...cards);
   const notes = [...new Set(state.items.flatMap((i) => i.notes))];
   $("#pick-note").textContent = notes.join(" ");
   show("pick");
 }
 
 // ---------- 5. 재료 준비 ----------
-async function convert({ recipeId, food, name }) {
-  state.lastAction = () => convert({ recipeId, food, name });
+async function convert({ recipeId, food, name, icon }) {
+  state.lastAction = () => convert({ recipeId, food, name, icon });
   const st = STAGES.find((s) => s.no === state.profile.stage);
   openWait(`${name}를 ${st.short.replace(" 단계", "")}용으로 바꾸고 있어요`);
   try {
     const r = await api("/api/convert", { recipeId, food, stage: state.profile.stage, profile: profileForApi(), today: todayForApi() }, true);
-    state.recipe = r;
+    state.recipe = { ...r, icon: icon || dishIcon(r.title) };
     renderPrep();
   } catch (err) {
     showError(err);
@@ -278,11 +341,17 @@ async function convert({ recipeId, food, name }) {
 
 function renderPrep() {
   const r = state.recipe;
+  const hero = document.querySelector(".prep-hero .art");
+  hero.replaceChildren(img(r.icon, r.title));
   $("#prep-stage").textContent = `${r.stage}단계 · ${r.stageLabel}`;
   $("#prep-title").textContent = r.title;
   $("#prep-summary").textContent = r.summary;
   $("#prep-ings").replaceChildren(
-    ...r.ingredients.map((i) => el("li", {}, el("b", {}, i.name), el("span", { class: "amt" }, i.amount), i.prep ? el("small", {}, i.prep) : null)),
+    ...r.ingredients.map((i, k) =>
+      el("li", {},
+        el("span", { class: `ic-wrap ${TILE_COLORS[k % TILE_COLORS.length]}` }, img(ingIcon(i.name))),
+        el("span", {}, el("b", {}, i.name), i.prep ? el("small", {}, i.prep) : null),
+        el("span", { class: "amt" }, i.amount))),
   );
   $("#prep-cautions-wrap").hidden = r.cautions.length === 0;
   $("#prep-cautions").replaceChildren(...r.cautions.map((c) => el("li", {}, c)));
@@ -314,7 +383,8 @@ function renderStep() {
   const steps = state.recipe.steps;
   const i = state.step;
   $("#cook-title").textContent = state.recipe.title;
-  $("#cook-count").textContent = `${i + 1}단계 / 전체 ${steps.length}단계`;
+  $("#cook-now").textContent = i + 1;
+  $("#cook-total").textContent = `/ ${steps.length}단계`;
   $("#cook-progress").replaceChildren(...steps.map((_, k) => el("span", { class: k <= i ? "done" : "" })));
   $("#cook-step").textContent = steps[i];
   $("#cook-prev").disabled = i === 0;
@@ -387,7 +457,7 @@ function openWait(title) {
   $("#wait-tip").textContent = TIPS[Math.floor(Math.random() * TIPS.length)];
   show("wait");
 }
-$("#wait-cancel").addEventListener("click", () => { state.abort?.abort(); show("home"); });
+$("#wait-cancel").addEventListener("click", () => { state.abort?.abort(); openHome(); });
 $("#error-retry").addEventListener("click", () => state.lastAction?.());
 
 function showError(err) {
@@ -425,5 +495,6 @@ async function api(path, body, cancellable = false) {
 }
 
 // ---------- 시작 ----------
+fillMascots();
 if (state.profile) openHome();
-else openSetup();
+else show("intro");
