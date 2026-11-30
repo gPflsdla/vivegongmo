@@ -107,7 +107,7 @@ Todo 한 칸을 끝낼 때마다 커밋합니다.
 - [x] 단계별 규칙표를 넣은 프롬프트와 JSON 응답 형식 만들기 — worker/src/rules.js, index.js
 - [x] 메뉴 10개 × 3단계 결과 직접 확인, 프롬프트 수정 기록 — docs/test-2026-11-28.md
 - [x] 1차 테스트에서 찾은 문제 고치기 — 이슈 #1~#8, 전후 비교는 docs/test-2026-11-29.md
-- [ ] 무료 사용량 한도 대책 — [이슈 #9](https://github.com/gPflsdla/vivegongmo/issues/9) (결과 저장 KV 완료: 같은 요청 2.0초 → 0.25초, 남은 것: 화면 안내 문구)
+- [x] 무료 사용량 한도 대책 — [이슈 #9](https://github.com/gPflsdla/vivegongmo/issues/9) (결과 저장 KV: 같은 요청 2.0초 → 0.25초, 한도 안내 문구, 자주 찾는 메뉴 미리 변환)
 - [x] 재료·음식으로 식약처 레시피 3개 추천 (/api/recommend), 몸 상태·한 끼 영양 반영
 - [x] 단계별 피할 재료 이중 검사 코드 — worker/src/safety.js (걸리면 고칠 점을 알려 주고 다시 받기, 그래도 남으면 주의 문구), 시험 14개는 `npm test`
 
