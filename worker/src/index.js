@@ -183,7 +183,7 @@ function cleanRecipe(r) {
     throw new FormatError("레시피 형식이 맞지 않아요.");
   }
   // "넣어셔", "익혀셔요"처럼 잘못된 말끝 (#6)
-  if ([...steps, ...cautions, str(r.summary)].some((t) => /[^드]셔요?(?=[\s.!,]|$)/.test(t) || /오타|맞춤법/.test(t))) {
+  if ([...steps, ...cautions, str(r.summary)].some((t) => (/[^드]셔요?(?=[\s.!,]|$)/.test(t) || /[어아여]용[.!]?$/.test(t)) || /오타|맞춤법/.test(t))) {
     throw new FormatError("문장 끝 말투가 어색해요.");
   }
   if (ingredients.some((i) => looksLikePrep(i.name))) {
