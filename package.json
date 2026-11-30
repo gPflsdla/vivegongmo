@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "cd worker && npx wrangler dev",
     "build-index": "node scripts/build-index.mjs",
-    "fetch-recipes": "node --env-file=.env scripts/fetch-recipes.mjs"
+    "fetch-recipes": "node --env-file=.env scripts/fetch-recipes.mjs",
+    "build": "echo \"화면은 빌드 없이 worker/public 그대로 배포\""
   }
 }
