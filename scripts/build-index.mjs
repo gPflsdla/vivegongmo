@@ -26,15 +26,35 @@ function parseIngredients(text) {
     line = line.replace(/<br\s*\/?>/gi, ",").replace(/[>＞]/g, ",");
     for (let part of line.split(/,|，/)) {
       part = part.split(/[:：]/).pop(); // "양념장 : 간장 3g" → "간장 3g"
-      part = part.replace(/\([^)]*\)?/g, "").replace(/[①-⑳]/g, "").trim();
+      part = part.replace(/[①-⑳]/g, "").trim();
       // "재료 돼지고기", "고기 삶는 재료 양파"처럼 앞에 붙은 소제목 떼기
       part = part.replace(/^.*?(주재료|부재료|재료|양념|고명|육수|소스|곁들임)\s+/, "");
-      const name = part.split(/\s*\d/)[0].replace(/약간|조금|적당량|소량|적당히/g, "").trim();
+      const bare = part.replace(/\([^)]*\)?/g, "").trim();
+      const name = bare.split(/\s*\d/)[0].replace(/약간|조금|적당량|소량|적당히/g, "").trim();
       if (!name || name.length > 15 || !/[가-힣a-zA-Z]/.test(name)) continue;
-      out.push({ name, seasoning: SEASONING_SET.has(name.replace(/\s/g, "")) });
+      const at = part.indexOf(name);
+      out.push({ name, amount: formatAmount(at < 0 ? "" : part.slice(at + name.length)), seasoning: SEASONING_SET.has(name.replace(/\s/g, "")) });
     }
   }
   return out;
+}
+
+// "75g(3/4모)" → "3/4모 (75g)": 어르신이 알아보기 쉬운 단위(모·개·큰술)를 앞에, 무게는 괄호에
+function formatAmount(raw) {
+  let t = raw.replace(/\s+/g, " ").trim();
+  t = t.replace(/^\(([^)\d]*)\)\s*/, ""); // "(건면)(5g)"처럼 앞의 설명 괄호 떼기
+  t = t.replace(/^\((.*)\)$/, "$1");
+  if (t.length > 20) t = (t.match(/[\d.\/~]+\s*[가-힣a-zA-Z]{0,3}/) || [""])[0]; // 설명이 길게 붙은 경우 숫자+단위만
+  if (!t.includes("(")) t = t.replace(/\)+$/, "").trim(); // 짝 없는 닫는 괄호
+  if (!t) return "";
+  const m = t.match(/^([^()]*?)\s*\(([^)]*)\)?\s*$/);
+  if (!m) return t;
+  const main = m[1].trim();
+  const alt = m[2].trim();
+  if (!alt) return main;
+  if (!main) return alt;
+  const isWeight = (x) => /^[\d.\/~\s]+(g|kg|ml|mL|L|cc)$/i.test(x);
+  return isWeight(main) && !isWeight(alt) ? `${alt} (${main})` : `${main} (${alt})`;
 }
 
 const clean = (v, max) => (v == null || v <= 0 || v > max ? null : v);
@@ -44,6 +64,9 @@ const index = recipes.map((r) => {
   const ings = parseIngredients(r.ingredients);
   const main = [...new Set(ings.filter((i) => !i.seasoning).map((i) => i.name))];
   const all = [...new Set(ings.map((i) => i.name))];
+  // 재료 이름 → 양 (1인분, 식약처 레시피 그대로). 같은 재료가 두 번 나오면 처음 것
+  const amounts = {};
+  for (const i of ings) if (i.amount && !(i.name in amounts)) amounts[i.name] = i.amount;
   const n = r.nutrition || {};
   return {
     id: r.id,
@@ -52,6 +75,7 @@ const index = recipes.map((r) => {
     method: r.method,
     main,
     all,
+    amounts,
     nutrition: {
       kcal: clean(n.kcal, LIMITS.kcal),
       carb_g: clean(n.carb_g, LIMITS.carb_g),

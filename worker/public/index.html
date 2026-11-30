@@ -74,7 +74,7 @@
       <section class="screen" data-screen="home" hidden>
         <header class="top">
           <span class="hello"><span id="hello">좋은 아침이에요</span><i class="sun"></i></span>
-          <button class="pill" id="stage-badge">잇몸 단계 ›</button>
+          <button class="pill" id="stage-badge">내 정보 ›</button>
         </header>
         <h1 class="title deco-r">오늘은 뭘 드실까요?</h1>
 
@@ -108,6 +108,16 @@
 
         <h2>자주 찾는 메뉴</h2>
         <div class="menu-row" id="menu-row"></div>
+
+        <section class="card me" aria-labelledby="me-title">
+          <div class="me-head">
+            <h2 id="me-title">내 정보</h2>
+            <span class="fine">바꾸고 싶은 줄을 누르세요</span>
+          </div>
+          <button type="button" class="me-row" data-page="1"><span class="ic-wrap mint" id="me-stage-ic"></span><span><small>씹는 힘</small><b id="me-stage"></b></span><i>바꾸기 ›</i></button>
+          <button type="button" class="me-row" data-page="2"><span class="ic-wrap butter"><img src="/icons/mascot_happy.svg" alt="" /></span><span><small>나이·성별</small><b id="me-age"></b></span><i>바꾸기 ›</i></button>
+          <button type="button" class="me-row" data-page="3"><span class="ic-wrap pink" id="me-cond-ic"></span><span><small>앓고 있는 병</small><b id="me-cond"></b></span><i>바꾸기 ›</i></button>
+        </section>
         <p class="fine">삼킬 때 사레가 자주 들리면 먼저 의사·치과 선생님과 상담하세요.</p>
       </section>
 
@@ -125,8 +135,16 @@
           <div class="word-row" id="confirm-words"></div>
           <p class="fine center">틀린 재료는 ✕를 눌러 빼 주세요</p>
         </div>
+        <div class="add-box" id="confirm-add" hidden>
+          <button type="button" class="btn outline add-say" id="confirm-add-say"><span class="plus">＋</span> 재료 더 말하기</button>
+          <form class="search add-form" id="confirm-add-form">
+            <label class="sr" for="confirm-add-input">글자로 재료 추가</label>
+            <input id="confirm-add-input" type="text" autocomplete="off" placeholder="글자로 추가 (예: 당근)" />
+            <button class="add-btn" type="submit">추가</button>
+          </form>
+        </div>
         <button class="btn primary big" id="confirm-ok" hidden>맞아요, 찾아 주세요</button>
-        <button class="btn outline" id="confirm-retry">다시 말하기</button>
+        <button class="btn outline" id="confirm-retry">처음부터 다시 말하기</button>
       </section>
 
       <!-- 4. 추천 3개 -->
@@ -134,6 +152,7 @@
         <button class="back" data-go="home">다시 말하기</button>
         <h1 class="title">이 중에서<br />골라 주세요</h1>
         <p class="sub" id="pick-sub"></p>
+        <p class="hint" id="pick-hint">재료 그림을 누르면 1인분 양이 보여요</p>
         <div id="pick-list"></div>
         <p class="fine" id="pick-note"></p>
       </section>

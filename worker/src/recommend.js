@@ -76,6 +76,9 @@ function assess(r, profile = {}, today = []) {
 function toItem(r, matched, profile, today) {
   const a = assess(r, profile, today);
   const main = r.main.slice(0, 4);
+  const missing = r.main.filter((m) => !matched.includes(m)).slice(0, 3);
+  const amounts = {};
+  for (const n of new Set([...main, ...matched, ...missing])) if (r.amounts?.[n]) amounts[n] = r.amounts[n];
   return {
     id: r.id,
     name: r.name,
@@ -83,7 +86,8 @@ function toItem(r, matched, profile, today) {
     method: r.method,
     mainIngredients: main,
     matched,
-    missing: r.main.filter((m) => !matched.includes(m)).slice(0, 3),
+    missing,
+    amounts,
     line: `${r.method === "기타" ? "만드는" : r.method.replace(/기$/, "는")} ${r.category}`,
     nutrition: r.nutrition,
     mealPercent: mealPercent(r.nutrition, profile),

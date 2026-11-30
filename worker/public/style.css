@@ -185,6 +185,20 @@ h2 small { font-weight: 500; color: var(--sub); font-size: 15px; margin-left: 6p
 .menu .art-box { height: 96px; border-radius: 20px; }
 .menu .art { width: 78px; height: 78px; }
 
+/* 홈 아래 '내 정보' */
+.me { display: grid; gap: 4px; margin-top: 10px; padding: 16px 16px 8px; transition: box-shadow 0.3s; }
+.me-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 4px; }
+.me-head h2 { margin: 0; }
+.me-row {
+  display: grid; grid-template-columns: 56px 1fr auto; gap: 14px; align-items: center; text-align: left; min-height: 76px;
+  border: 0; border-top: 1px solid #f3f0ec; background: none; padding: 8px 2px;
+}
+.me-row .ic-wrap { width: 56px; height: 56px; border-radius: 18px; padding: 5px; }
+.me-row small { display: block; color: var(--sub); font-size: 14.5px; }
+.me-row b { display: block; font-size: 18px; line-height: 1.35; }
+.me-row i { font-style: normal; font-weight: 800; font-size: 16px; color: var(--tint-ink); background: var(--tint); padding: 8px 14px; border-radius: 999px; white-space: nowrap; }
+.me.flash { box-shadow: 0 0 0 4px var(--accent), var(--shadow); }
+
 /* ---------- 3. 듣기 ---------- */
 .listen { position: relative; display: grid; place-items: center; height: 210px; }
 .listen.on .mic-circle { animation: pulse 1.4s ease-in-out infinite; }
@@ -201,6 +215,14 @@ h2 small { font-weight: 500; color: var(--sub); font-size: 15px; margin-left: 6p
 }
 .word img { width: 40px; height: 40px; border-radius: 50%; background: var(--mint); padding: 3px; }
 .word .x { color: var(--sub); font-weight: 500; margin-left: 2px; }
+
+.word.new { border-color: var(--accent); background: var(--tint); animation: pop 0.35s ease; }
+@keyframes pop { 0% { transform: scale(0.8); } 70% { transform: scale(1.06); } 100% { transform: none; } }
+.add-box { display: grid; gap: 10px; padding: 14px; border-radius: 22px; background: #faf8f5; }
+.add-say { border: 2px dashed #d9d3cc; box-shadow: none; background: #fff; }
+.add-say .plus { color: var(--accent); font-size: 24px; margin-right: 6px; }
+.add-form { margin-top: 0; box-shadow: none; }
+.add-btn { min-height: 48px; padding: 0 20px; border-radius: 999px; border: 0; background: var(--primary); color: #fff; font-weight: 800; flex: none; }
 
 /* ---------- 4. 추천 ---------- */
 #pick-list { display: grid; gap: 16px; }
@@ -219,6 +241,25 @@ h2 small { font-weight: 500; color: var(--sub); font-size: 15px; margin-left: 6p
 .mini { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px 3px 3px; border-radius: 999px; background: #f7f5f2; font-weight: 700; font-size: 16px; }
 .mini img { width: 30px; height: 30px; border-radius: 50%; background: #fff; }
 .mini.need { background: #fff; border: 1.5px dashed var(--line); }
+button.mini { border: 0; position: relative; min-height: 38px; }
+button.mini.need { border: 1.5px dashed var(--line); }
+.mini.has-amt::after { /* 양이 있다는 표시: 작은 점 */
+  content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); margin-left: 2px;
+}
+.mini.has-amt::before { /* 말풍선 */
+  content: attr(data-amt); position: absolute; left: 0; bottom: calc(100% + 10px); z-index: 5;
+  background: var(--primary); color: #fff; font-size: 17px; font-weight: 800; white-space: nowrap;
+  padding: 8px 14px; border-radius: 14px; box-shadow: 0 8px 20px rgba(43, 45, 44, 0.25);
+  opacity: 0; transform: translateY(4px); pointer-events: none; transition: opacity 0.15s, transform 0.15s;
+}
+.mini.has-amt.right::before { left: auto; right: 0; }
+.mini.has-amt.open::before { opacity: 1; transform: none; }
+.mini.has-amt.open { background: var(--tint); outline: 2px solid var(--accent); }
+@media (hover: hover) {
+  .mini.has-amt:hover::before, .mini.has-amt:focus-visible::before { opacity: 1; transform: none; }
+}
+.hint { margin: -4px 0 0; font-size: 15.5px; color: var(--tint-ink); font-weight: 700; }
+.hint::before { content: "● "; color: var(--accent); font-size: 11px; vertical-align: 2px; }
 .stats { display: flex; flex-wrap: wrap; gap: 8px; margin: 2px 0 4px; }
 .stat { display: inline-flex; align-items: center; gap: 6px; font-size: 15.5px; font-weight: 700; padding: 6px 12px; border-radius: 999px; background: #f7f5f2; }
 .stat.warn { background: var(--warn-bg); color: var(--warn-ink); }

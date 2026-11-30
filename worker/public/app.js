@@ -92,16 +92,19 @@ function fillMascots() {
 }
 
 // ---------- 0. 첫 화면 ----------
-$("#intro-start").addEventListener("click", () => openSetup());
+$("#intro-start").addEventListener("click", () => openSetup(1, false));
 
 // ---------- 1. 처음 설정 (씹는 힘 → 나이·성별 → 지병) ----------
 function renderSetup() {
   const d = state.draft;
   const p = state.page;
   document.querySelectorAll(".setup-page").forEach((x) => (x.hidden = Number(x.dataset.page) !== p));
+  // 고치기 모드: 홈의 '내 정보'에서 한 항목만 바꾸러 온 경우. 단계 표시 없이 바로 저장
+  document.querySelector(".steps-bar").hidden = state.edit;
   $("#setup-bar").style.width = `${(p / 3) * 100}%`;
   $("#setup-count").textContent = `${p} / 3`;
   $("#setup-back").hidden = p === 1 && !state.profile;
+  $("#setup-back").textContent = state.edit ? "바꾸지 않고 돌아가기" : "이전";
 
   $("#stage-list").replaceChildren(
     ...STAGES.map((s) =>
@@ -130,25 +133,29 @@ function renderSetup() {
 
   const ready = p === 1 ? !!d.stage : p === 2 ? !!(d.age && d.sex) : d.conditions.length > 0 || d.noneChosen;
   $("#setup-next").disabled = !ready;
-  $("#setup-next").textContent = p === 3 ? "다 됐어요" : "다음";
+  $("#setup-next").textContent = state.edit ? "저장하기" : p === 3 ? "다 됐어요" : "다음";
 }
-function openSetup() {
+function openSetup(page = 1, edit = false) {
   state.draft = state.profile
     ? { ...state.profile, noneChosen: state.profile.conditions.length === 0 }
     : { stage: 2, age: null, sex: null, conditions: [], noneChosen: false };
-  state.page = 1;
+  state.page = page;
+  state.edit = edit && !!state.profile;
   renderSetup();
   show("setup");
 }
-$("#setup-next").addEventListener("click", () => {
-  if (state.page < 3) { state.page++; renderSetup(); window.scrollTo(0, 0); return; }
+function saveProfile() {
   const { noneChosen, ...p } = state.draft;
   state.profile = p;
   store.set("vg-profile", p);
-  openHome();
+}
+$("#setup-next").addEventListener("click", () => {
+  if (!state.edit && state.page < 3) { state.page++; renderSetup(); window.scrollTo(0, 0); return; }
+  saveProfile();
+  openHome(state.edit ? "saved" : "");
 });
 $("#setup-back").addEventListener("click", () => {
-  if (state.page > 1) { state.page--; renderSetup(); }
+  if (!state.edit && state.page > 1) { state.page--; renderSetup(); }
   else openHome();
 });
 
@@ -157,19 +164,41 @@ function greeting() {
   const h = new Date().getHours();
   return h < 11 ? "좋은 아침이에요" : h < 17 ? "좋은 오후예요" : "좋은 저녁이에요";
 }
-function openHome() {
+function renderToday() {
+  chipGroup($("#today-chips"), TODAYS, (v) => state.today === v, (v) => { state.today = v; renderToday(); });
+}
+function renderMe() {
+  const p = state.profile;
+  const st = STAGES.find((s) => s.no === p.stage);
+  $("#me-stage-ic").replaceChildren(img(`stage_${p.stage}`));
+  $("#me-stage").textContent = st.label;
+  $("#me-age").textContent = `${AGES.find((a) => a[0] === p.age)?.[1] ?? "-"} · ${SEXES.find((x) => x[0] === p.sex)?.[1] ?? "-"}`;
+  const conds = CONDS.filter((c) => p.conditions.includes(c[0]));
+  $("#me-cond-ic").replaceChildren(img(conds[0]?.[2] ?? "cond_없어요"));
+  $("#me-cond").textContent = conds.length ? conds.map((c) => c[1]).join(", ") : "없어요";
+}
+function openHome(from = "") {
   if (!state.profile) { show("intro"); return; }
-  const st = STAGES.find((s) => s.no === state.profile.stage);
   $("#hello").textContent = greeting();
-  $("#stage-badge").textContent = `${st.short} ›`;
-  chipGroup($("#today-chips"), TODAYS, (v) => state.today === v, (v) => { state.today = v; openHome(); });
+  renderToday();
+  renderMe();
   $("#menu-row").replaceChildren(
     ...MENUS.map(([name, color]) =>
       el("button", { type: "button", class: "menu", onclick: () => findRecipes("food", name) }, artBox(dishIcon(name), color), name)),
   );
   show("home");
+  if (from === "saved") {
+    // 바꾼 내용을 바로 확인할 수 있게 '내 정보'로 내려가서 잠깐 반짝인다
+    const me = document.querySelector(".me");
+    me.scrollIntoView({ block: "center" });
+    me.classList.add("flash");
+    setTimeout(() => me.classList.remove("flash"), 1600);
+    speak("저장했어요.");
+  }
 }
-$("#stage-badge").addEventListener("click", openSetup);
+// 오른쪽 위 '내 정보' 버튼과 홈 아래 '내 정보' 칸: 바꾸고 싶은 항목으로 바로 간다
+$("#stage-badge").addEventListener("click", () => document.querySelector(".me").scrollIntoView({ behavior: "smooth", block: "center" }));
+document.querySelectorAll(".me-row").forEach((b) => b.addEventListener("click", () => openSetup(Number(b.dataset.page), true)));
 $("#say-food").addEventListener("click", () => startListening("food"));
 $("#say-ing").addEventListener("click", () => startListening("ingredients"));
 $("#type-mode").addEventListener("click", (e) => {
@@ -193,12 +222,18 @@ $("#type-form").addEventListener("submit", (e) => {
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 let recog = null;
 
-function startListening(mode) {
+// append: 이미 고른 재료는 두고, 새로 말한 재료를 더한다
+function startListening(mode, append = false) {
   state.mode = mode;
-  $("#confirm-words-wrap").hidden = true;
-  $("#confirm-ok").hidden = true;
+  if (!append) {
+    state.words = [];
+    $("#confirm-words-wrap").hidden = true;
+    $("#confirm-add").hidden = true;
+    $("#confirm-ok").hidden = true;
+  }
   $("#confirm-quote").textContent = "";
-  $("#confirm-title").textContent = mode === "food" ? "드시고 싶은 음식을 말씀해 주세요" : "집에 있는 재료를 말씀해 주세요";
+  $("#confirm-title").textContent = append ? "더 넣을 재료를 말씀해 주세요"
+    : mode === "food" ? "드시고 싶은 음식을 말씀해 주세요" : "집에 있는 재료를 말씀해 주세요";
   show("confirm");
   if (!SR) {
     $("#confirm-title").textContent = "이 휴대폰에서는 말하기가 안 돼요";
@@ -223,34 +258,47 @@ function startListening(mode) {
   };
   recog.onend = () => {
     $("#listen-visual").classList.remove("on");
-    if (finalText.trim()) previewWords(mode, finalText.trim());
+    if (finalText.trim()) previewWords(mode, append ? `${state.words.join(" ")} ${finalText.trim()}` : finalText.trim(), append);
     else if (!$("#confirm-quote").textContent) $("#confirm-title").textContent = "잘 못 들었어요. 다시 말씀해 주세요";
   };
   recog.start();
 }
 $("#confirm-retry").addEventListener("click", () => startListening(state.mode));
+$("#confirm-add-say").addEventListener("click", () => startListening("ingredients", true));
+$("#confirm-add-form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const t = $("#confirm-add-input").value.trim();
+  if (!t) return;
+  $("#confirm-add-input").value = "";
+  previewWords("ingredients", `${state.words.join(" ")} ${t}`, true);
+});
 
 // 말한 내용을 확인받는다. 재료는 서버가 알아들은 재료를 그림과 함께 보여 준다.
-async function previewWords(mode, text) {
-  state.text = text;
-  $("#confirm-title").textContent = "이렇게 들었어요";
-  $("#confirm-quote").textContent = `“${text}”`;
+async function previewWords(mode, text, added = false) {
+  const before = new Set(state.words);
+  state.text = text.trim();
+  $("#confirm-title").textContent = added ? "재료를 더했어요" : "이렇게 들었어요";
+  if (!added) $("#confirm-quote").textContent = `“${state.text}”`;
   $("#confirm-ok").hidden = false;
   if (mode !== "ingredients") return;
+  $("#confirm-add").hidden = false;
   try {
-    const data = await api("/api/recommend", { mode, text, profile: profileForApi(), today: todayForApi() });
+    const data = await api("/api/recommend", { mode, text: state.text, profile: profileForApi(), today: todayForApi() });
     state.words = data.words;
     state.items = data.items;
-    renderWordChips();
+    const fresh = state.words.filter((w) => !before.has(w));
+    if (added) $("#confirm-quote").textContent = fresh.length ? `＋ ${fresh.join(", ")}` : "이미 있는 재료예요";
+    renderWordChips(added ? fresh : []);
   } catch { /* 확인 버튼에서 다시 시도한다 */ }
 }
-function renderWordChips() {
+function renderWordChips(fresh = []) {
   $("#confirm-words-wrap").hidden = state.words.length === 0;
   $("#confirm-words").replaceChildren(
     ...state.words.map((w) =>
-      el("button", { type: "button", class: "word", "aria-label": `${w} 빼기`, onclick: () => {
+      el("button", { type: "button", class: "word" + (fresh.includes(w) ? " new" : ""), "aria-label": `${w} 빼기`, onclick: () => {
         state.words = state.words.filter((x) => x !== w);
         state.items = null; // 재료가 바뀌었으니 다시 찾는다
+        state.text = state.words.join(" ");
         renderWordChips();
       } }, img(ingIcon(w)), w, el("span", { class: "x", "aria-hidden": "true" }, "✕"))),
   );
@@ -286,8 +334,39 @@ function bars(p) {
   return el("div", { class: "bars", role: "img", "aria-label": `한 끼 기준 열량 ${p.kcal}%, 단백질 ${p.protein}%, 나트륨 ${p.sodium}%` },
     ...row("열량", p.kcal), ...row("단백질", p.protein), ...row("나트륨", p.sodium));
 }
-const miniIngs = (names, need = false) =>
-  el("div", { class: "mini-ings" }, ...names.map((n) => el("span", { class: "mini" + (need ? " need" : "") }, img(ingIcon(n)), n)));
+// 재료 칩: 누르거나 마우스를 올리면 1인분 양을 말풍선으로 보여 준다
+function miniIngs(names, amounts = {}, need = false) {
+  return el("div", { class: "mini-ings" }, ...names.map((n) => {
+    const amt = amounts[n];
+    if (!amt) return el("span", { class: "mini" + (need ? " need" : "") }, img(ingIcon(n)), n);
+    return el("button", { type: "button", class: "mini has-amt" + (need ? " need" : ""), "data-amt": `1인분 ${amt}`,
+      "aria-label": `${n}, 1인분 ${amt}`, "aria-expanded": "false",
+      onmouseenter: (e) => placeBubble(e.currentTarget),
+      onfocus: (e) => placeBubble(e.currentTarget),
+      onclick: (e) => toggleBubble(e.currentTarget) }, img(ingIcon(n)), n);
+  }));
+}
+function placeBubble(btn) {
+  // 화면 오른쪽에 있는 칩은 말풍선을 오른쪽에 맞춰 화면 밖으로 안 나가게
+  btn.classList.toggle("right", btn.getBoundingClientRect().left > window.innerWidth / 2);
+}
+function toggleBubble(btn) {
+  const open = !btn.classList.contains("open");
+  closeBubbles();
+  if (open) {
+    placeBubble(btn);
+    btn.classList.add("open");
+    btn.setAttribute("aria-expanded", "true");
+  }
+}
+function closeBubbles() {
+  document.querySelectorAll(".mini.open").forEach((b) => {
+    b.classList.remove("open");
+    b.setAttribute("aria-expanded", "false");
+  });
+}
+document.addEventListener("click", (e) => { if (!e.target.closest(".mini.has-amt")) closeBubbles(); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeBubbles(); });
 
 function renderPick() {
   $("#pick-sub").textContent = state.mode === "ingredients"
@@ -303,9 +382,9 @@ function renderPick() {
       el("div", { class: "rec-body" },
         el("div", { class: "rec-head" }, el("h2", { class: "rec-name" }, it.name), el("p", { class: "rec-line" }, it.line)),
         it.matched.length
-          ? el("div", { class: "ing-row" }, el("span", {}, "집에 있어요"), miniIngs(it.matched))
-          : el("div", { class: "ing-row" }, el("span", {}, "주재료"), miniIngs(it.mainIngredients)),
-        it.missing.length ? el("div", { class: "ing-row" }, el("span", {}, "더 필요해요"), miniIngs(it.missing, true)) : null,
+          ? el("div", { class: "ing-row" }, el("span", {}, "집에 있어요"), miniIngs(it.matched, it.amounts))
+          : el("div", { class: "ing-row" }, el("span", {}, "주재료"), miniIngs(it.mainIngredients, it.amounts)),
+        it.missing.length ? el("div", { class: "ing-row" }, el("span", {}, "더 필요해요"), miniIngs(it.missing, it.amounts, true)) : null,
         el("div", { class: "stats", "aria-label": "한 끼 기준 영양" },
           it.nutrition?.kcal != null ? el("span", { class: "stat" }, `🔥 ${Math.round(it.nutrition.kcal)}kcal`) : null,
           mp.protein != null ? el("span", { class: "stat" }, `단백질 한 끼 ${mp.protein}%`) : null,
@@ -319,6 +398,7 @@ function renderPick() {
   } else if (cards.length === 0) {
     cards.push(el("p", { class: "empty" }, "이 재료로 만들 수 있는 메뉴를 못 찾았어요. 재료를 조금 더 말씀해 주세요."));
   }
+  $("#pick-hint").hidden = !state.items.some((i) => i.amounts && Object.keys(i.amounts).length);
   $("#pick-list").replaceChildren(...cards);
   const notes = [...new Set(state.items.flatMap((i) => i.notes))];
   $("#pick-note").textContent = notes.join(" ");
