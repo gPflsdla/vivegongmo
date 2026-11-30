@@ -3,10 +3,11 @@
 // - POST /api/recommend { mode: "ingredients"|"food", text, profile, today } → 식약처 레시피 3개
 // - POST /api/convert   { recipeId 또는 food, stage: 1|2|3, profile, today } → 바뀐 레시피 JSON
 import { STAGES } from "./rules.js";
+import { checkStage } from "./safety.js";
 import { recommend, findRecipe } from "./recommend.js";
 
 // 프롬프트·규칙을 바꾸면 이 값을 올려서 예전 저장 결과를 쓰지 않게 한다.
-const CACHE_VERSION = "v3-2026-11-30";
+const CACHE_VERSION = "v4-2026-12-01"; // v4: 피할 재료 이중 검사 추가
 
 // AI 한 번 부를 때 기다리는 최대 시간. 어르신이 오래 기다리지 않도록.
 const TIMEOUT_MS = 25000;
@@ -56,17 +57,34 @@ export default {
       const cached = env.CACHE ? await env.CACHE.get(cacheKey, "json") : null;
       if (cached) return json({ ...cached, cached: true });
 
+      const stageNo = Number(body.stage);
       const extra = { recipe, health: healthLines(profile, today) };
       // 형식이 어긋난 답이 오면 한 번만 다시 받는다. (#2)
       let result;
       try {
-        result = await convertWithGemini(env, food, Number(body.stage), stage, extra);
+        result = await convertWithGemini(env, food, stageNo, stage, extra);
       } catch (err) {
         if (!(err instanceof FormatError)) throw err;
-        result = await convertWithGemini(env, food, Number(body.stage), stage, extra);
+        result = await convertWithGemini(env, food, stageNo, stage, extra);
+      }
+      // 단계별 피할 재료·형태 이중 검사: 걸리면 고칠 점을 알려 주고 한 번 더 받는다.
+      // 그래도 남으면 레시피는 보여 주되, 맨 앞 주의 문구로 알려 준다.
+      let problems = checkStage(result.recipe, stageNo);
+      let safetyRetried = false;
+      if (problems.length) {
+        safetyRetried = true;
+        try {
+          const again = await convertWithGemini(env, food, stageNo, stage, { ...extra, fixes: problems.map((p) => p.why) });
+          const left = checkStage(again.recipe, stageNo);
+          if (left.length <= problems.length) { result = again; problems = left; }
+        } catch { /* 다시 받기에 실패하면 첫 결과 + 주의 문구로 */ }
+      }
+      if (problems.length) {
+        result.recipe.cautions = [...problems.map((p) => p.fix), ...result.recipe.cautions];
       }
       const out = {
         ...result.recipe,
+        safety: { retried: safetyRetried, remaining: problems.length },
         stage: Number(body.stage),
         stageLabel: stage.label,
         model: result.model,
@@ -203,6 +221,9 @@ ${extra.recipe ? `
 [원래 레시피 — 식품의약품안전처 레시피 DB. 이 재료와 순서를 바탕으로 바꿔 줘]
 재료: ${extra.recipe.ingredientsText.replace(/\n/g, " / ")}
 만드는 법: ${extra.recipe.steps.map((t, i) => `${i + 1}) ${t.replace(/^\d+\.\s*/, "").replace(/\s*\n\s*/g, " ")}`).join(" ")}
+` : ""}${extra.fixes && extra.fixes.length ? `
+[지난번 답에서 꼭 고칠 점 — 이번에는 반드시 지켜]
+${extra.fixes.map((f) => `- ${f}`).join("\n")}
 ` : ""}${extra.health && extra.health.length ? `
 [몸 상태에 맞춘 조리]
 ${extra.health.map((h) => `- ${h}`).join("\n")}
