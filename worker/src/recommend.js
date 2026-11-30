@@ -27,6 +27,19 @@ function matches(main, word) {
   return m.includes(word);
 }
 
+// 음식 이름 끝의 요리 종류. 이름이 딱 맞는 레시피가 없을 때 "재료 + 종류"로 찾는다.
+const DISH_TYPES = [
+  ["나물", /나물|무침|숙채/], ["무침", /무침|나물/], ["찌개", /찌개|전골/], ["국", /국|탕/], ["탕", /탕|국/],
+  ["찜", /찜/], ["죽", /죽|미음/], ["전", /전$|부침|지짐/], ["볶음", /볶음/], ["조림", /조림/], ["구이", /구이/], ["밥", /밥/],
+];
+function splitDish(q) {
+  for (const [key, re] of DISH_TYPES) {
+    if (q.length > key.length + 1 && q.endsWith(key)) return { base: q.slice(0, -key.length), re };
+  }
+  return null;
+}
+
+const PROCESSED = /스팸|소시지|비엔나|베이컨|^햄$|슬라이스햄|통조림햄/;
 const CAFFEINE = /커피|녹차|홍차|말차|초콜릿|코코아/;
 const HARSH_METHODS = ["튀기기", "굽기", "볶기"];
 
@@ -70,6 +83,7 @@ function assess(r, profile = {}, today = []) {
     notes.push("저녁이라면 잠들기 몇 시간 전에 가볍게 드세요.");
   }
   if (r.method === "튀기기") penalty += 1; // 어르신 한 끼로는 덜 맞음
+  if (r.main.some((m) => PROCESSED.test(m.replace(/\s/g, "")))) penalty += 1.5; // 가공육은 짜고 기름져서 뒤로
   return { penalty, badges, notes: [...new Set(notes)] };
 }
 
@@ -106,9 +120,13 @@ export function recommend({ mode, text, profile, today }) {
   let scored;
   if (mode === "food") {
     const q = String(text).replace(/\s/g, "");
+    const split = splitDish(q); // "시금치나물" → 재료 "시금치" + 종류 "나물"
     scored = RECIPES.map((r) => {
       const name = r.name.replace(/\s/g, "");
-      const hit = name.includes(q) ? 10 : words.filter((w) => w.length >= 2 && name.includes(w)).length * 3;
+      let hit;
+      if (name.includes(q)) hit = 10 - Math.min(3, (name.length - q.length) * 0.3); // 이름이 비슷할수록 위로
+      else if (split && (name.includes(split.base) || r.main.some((m) => m.includes(split.base))) && split.re.test(name)) hit = 8;
+      else hit = words.filter((w) => w.length >= 2 && name.includes(w)).length * 3;
       return { r, score: hit, matched: [] };
     });
   } else {
