@@ -93,7 +93,14 @@ function fillMascots() {
 }
 
 // ---------- 0. 첫 화면 ----------
-$("#intro-start").addEventListener("click", () => openSetup(1, false));
+// 이미 설정을 마친 분은 첫 화면에서 '시작하기'를 누르면 바로 홈으로
+$("#intro-start").addEventListener("click", () => (state.profile ? openHome() : openSetup(1, false)));
+// 로고를 누르면 첫 화면으로
+document.querySelectorAll("[data-home-logo]").forEach((a) => a.addEventListener("click", (e) => {
+  e.preventDefault();
+  closeCook?.();
+  show("intro");
+}));
 
 // ---------- 1. 처음 설정 (씹는 힘 → 나이·성별 → 지병) ----------
 function renderSetup() {
