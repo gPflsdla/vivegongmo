@@ -366,9 +366,9 @@ h2 small { font-weight: 500; color: var(--sub); font-size: 15px; margin-left: 6p
   .intro .float { padding: 12px 18px; border-radius: 20px; animation: float 4s ease-in-out infinite; }
   .intro .float b { font-size: 18px; }
   .intro .float small { font-size: 14px; }
-  .intro .f1 { left: 9%; top: 17%; }
-  .intro .f2 { right: 7%; left: auto; top: 44%; animation-delay: -1.3s; }
-  .intro .f3 { left: 15%; bottom: 13%; animation-delay: -2.6s; }
+  .intro .f1 { left: 7%; top: 38%; }
+  .intro .f2 { right: 5%; left: auto; top: 26%; animation-delay: -1.3s; }
+  .intro .f3 { left: auto; right: 12%; bottom: 13%; animation-delay: -2.6s; }
   @keyframes float { 50% { transform: translateY(-6px); } }
   .intro > .title, .intro > .checks, .intro > .btn, .intro > .fine { grid-column: 1; }
   .intro > .fine { text-align: left; }
