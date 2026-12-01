@@ -267,12 +267,12 @@ h2 small { font-weight: 500; color: var(--sub); font-size: 15px; margin-left: 6p
 .prep-body .badge { align-self: flex-start; background: var(--tint); color: var(--tint-ink); box-shadow: none; }
 .prep-grid { display: grid; gap: 14px; }
 .ing-list { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 4px; }
-.ing-list li { display: grid; grid-template-columns: 52px 1fr auto; gap: 12px; align-items: center; padding: 6px 0; border-bottom: 1px solid #f3f0ec; }
+.ing-list li { display: grid; grid-template-columns: 52px 1fr; gap: 12px; align-items: center; padding: 8px 0; border-bottom: 1px solid #f3f0ec; }
 .ing-list li:last-child { border-bottom: 0; }
 .ing-list .ic-wrap { width: 52px; height: 52px; border-radius: 16px; padding: 4px; }
 .ing-list b { display: block; font-size: 18px; }
 .ing-list small { display: block; color: var(--sub); font-size: 15px; line-height: 1.4; }
-.ing-list .amt { font-weight: 800; font-size: 17px; white-space: nowrap; }
+.ing-list .amt { display: block; font-weight: 800; font-size: 18px; color: var(--tint-ink); }
 .side { display: grid; gap: 14px; align-content: start; }
 .note { border-radius: 20px; padding: 14px 18px; font-size: 16.5px; margin: 0; }
 .note.warn { background: var(--warn-bg); color: #6d2a20; }

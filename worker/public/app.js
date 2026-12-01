@@ -380,7 +380,7 @@ function renderPick() {
         it.matched.length
           ? el("div", { class: "ing-row" }, el("span", {}, "집에 있어요"), miniIngs(it.matched, it.amounts))
           : el("div", { class: "ing-row" }, el("span", {}, "주재료"), miniIngs(it.mainIngredients, it.amounts)),
-        it.missing.length ? el("div", { class: "ing-row" }, el("span", {}, "장 볼 재료"), miniIngs(it.missing, it.amounts, true)) : null,
+        it.matched.length && it.missing.length ? el("div", { class: "ing-row" }, el("span", {}, "장 볼 재료"), miniIngs(it.missing, it.amounts, true)) : null,
         el("div", { class: "stats", "aria-label": "한 끼 기준 영양" },
           it.nutrition?.kcal != null ? el("span", { class: "stat" }, `🔥 ${Math.round(it.nutrition.kcal)}kcal`) : null,
           mp.protein != null ? el("span", { class: "stat" }, `단백질 한 끼 ${mp.protein}%`) : null,
@@ -431,8 +431,7 @@ function renderPrep() {
     ...r.ingredients.map((i, k) =>
       el("li", {},
         el("span", { class: `ic-wrap ${TILE_COLORS[k % TILE_COLORS.length]}` }, img(ingIcon(i.name))),
-        el("span", {}, el("b", {}, i.name), i.prep ? el("small", {}, i.prep) : null),
-        el("span", { class: "amt" }, i.amount))),
+        el("span", {}, el("b", {}, i.name), el("span", { class: "amt" }, i.amount), i.prep ? el("small", {}, i.prep) : null))),
   );
   $("#prep-cautions-wrap").hidden = r.cautions.length === 0;
   $("#prep-cautions").replaceChildren(...r.cautions.map((c) => el("li", {}, c)));
@@ -490,8 +489,17 @@ function renderStep() {
   const used = (st.uses.length ? st.uses : ings.map((x) => x.name).filter((n) => st.text.replace(/\s/g, "").includes(n.replace(/\s/g, ""))))
     .map((u) => ings.find((x) => x.name.replace(/\s/g, "") === u.replace(/\s/g, "")) || ings.find((x) => x.name.includes(u) || u.includes(x.name)) || { name: u, amount: "" });
   $("#cook-uses-wrap").hidden = used.length === 0;
-  $("#cook-uses").replaceChildren(...used.map((x) =>
-    el("span", { class: "mini" }, img(ingIcon(x.name)), el("span", { class: "mini-txt" }, el("b", {}, x.name), x.amount ? el("small", {}, x.amount) : null))));
+  const stepAmount = (x) => {
+    const n = x.name.replace(/\s/g, "");
+    const m = st.text.replace(/\s+/g, " ").match(new RegExp(`${x.name.replace(/\s/g, "\\s?")}\\s*((?:\\d+(?:\\s*[과와]\\s*)?)?\\d*\\/?\\d+\\s*(?:종이컵|밥숟가락|찻숟가락|꼬집|개|모|줌|쪽))`));
+    if (m) return m[1];
+    const times = steps.filter((_, k) => { const t = stepOf(k); return t.uses.some((u) => u.replace(/\s/g, "") === n) || t.text.replace(/\s/g, "").includes(n); }).length;
+    return times > 1 ? `${x.amount ? x.amount.replace(/\s*\(.*\)$/, "") + " 중 " : ""}나눠 써요` : x.amount;
+  };
+  $("#cook-uses").replaceChildren(...used.map((x) => {
+    const a = stepAmount(x);
+    return el("span", { class: "mini" }, img(ingIcon(x.name)), el("span", { class: "mini-txt" }, el("b", {}, x.name), a ? el("small", {}, a) : null));
+  }));
   $("#cook-prev").disabled = i === 0;
   $("#cook-next").textContent = i === steps.length - 1 ? "다 했어요" : "다음";
   $("#cook-voice").textContent = state.voice ? "읽어 주는 중 · 끄기" : "읽어 주기 켜기";
@@ -511,7 +519,7 @@ $("#cook-voice").addEventListener("click", () => {
 $("#cook-stop").addEventListener("click", () => { closeCook(); show("prep"); });
 
 // ---------- 타이머: 시작 · 멈춤 · 계속 · +1분 · 처음부터 ----------
-const tm = { total: 0, left: 0, id: null, done: false };
+const tm = { total: 0, left: 0, id: null, done: false, started: false };
 const fmt = (sec) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
 function setupTimer(minutes) {
   clearTimer();
@@ -519,13 +527,14 @@ function setupTimer(minutes) {
   if (!minutes) return;
   tm.total = tm.left = minutes * 60;
   tm.done = false;
+  tm.started = false;
   drawTimer();
 }
 function drawTimer() {
   $("#timer-left").textContent = fmt(Math.max(0, tm.left));
   const running = !!tm.id;
-  $("#timer-state").textContent = tm.done ? "시간이 다 됐어요" : running ? "돌아가는 중" : tm.left < tm.total ? "멈춤" : `${Math.round(tm.total / 60)}분 타이머`;
-  $("#timer-main").textContent = tm.done ? "알림 끄기" : running ? "멈춤" : tm.left < tm.total ? "계속" : "시작";
+  $("#timer-state").textContent = tm.done ? "시간이 다 됐어요" : running ? "돌아가는 중" : tm.started ? "멈춤" : `${Math.round(tm.total / 60)}분 타이머`;
+  $("#timer-main").textContent = tm.done ? "알림 끄기" : running ? "멈춤" : tm.started ? "계속" : "시작";
   $("#cook-timer").classList.toggle("running", running);
   $("#cook-timer").classList.toggle("finished", tm.done);
 }
@@ -544,13 +553,13 @@ function tick() {
 }
 $("#timer-main").addEventListener("click", () => {
   unlockAudio();
-  if (tm.done) { tm.done = false; tm.left = tm.total; drawTimer(); return; }
+  if (tm.done) { tm.done = false; tm.started = false; tm.left = tm.total; drawTimer(); return; }
   if (tm.id) { clearInterval(tm.id); tm.id = null; }
-  else tm.id = setInterval(tick, 1000);
+  else { tm.started = true; tm.id = setInterval(tick, 1000); }
   drawTimer();
 });
 $("#timer-plus").addEventListener("click", () => { tm.left += 60; tm.total = Math.max(tm.total, tm.left); tm.done = false; drawTimer(); });
-$("#timer-reset").addEventListener("click", () => { clearTimer(); tm.left = tm.total; tm.done = false; drawTimer(); });
+$("#timer-reset").addEventListener("click", () => { clearTimer(); tm.left = tm.total; tm.done = false; tm.started = false; drawTimer(); });
 function clearTimer() {
   if (tm.id) clearInterval(tm.id);
   tm.id = null;
