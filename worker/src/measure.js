@@ -157,7 +157,8 @@ function fromMetric(name = "", amount = "") {
     }
     const t = nice(ratio);
     if (!t) break;
-    if (["개"].includes(unitName) && g <= 60 && ratio >= 0.75) return `${Math.round(ratio)}${unitName} (${metric})`;
+    // 작은 것(고추·달걀 등)은 거의 정수면 정수로, 아니면 "1과 1/2개"처럼 (15g 고추를 '2개'라 하지 않게)
+    if (["개"].includes(unitName) && g <= 60 && ratio >= 0.75 && Math.abs(ratio - Math.round(ratio)) < 0.2) return `${Math.round(ratio)}${unitName} (${metric})`;
     if (unitName === "손바닥 크기") return `손바닥 크기 ${t}장 (${metric})`;
     if (unitName === "토막" && /무/.test(n)) return `손바닥 크기 ${t}토막 (${metric})`;
     return `${t}${unitName} (${metric})`;
