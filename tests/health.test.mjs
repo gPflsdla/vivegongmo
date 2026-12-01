@@ -52,5 +52,9 @@ t("'기호에 따라 적당한' 양 채우기", /\d/.test(rr.ingredients[0].amou
 t("'준비해요' 같은 손질 문구 지우기", rr.ingredients[0].prep === "");
 t("과정 글에 나온 재료를 쓰는 재료에 넣기", rr.steps[0].uses.includes("설탕"));
 
+const mis = { title: "x", ingredients: [{ name: "두부", amount: "1/2모 (160g)", prep: "" }, { name: "물", amount: "1종이컵", prep: "" }], steps: [{ text: "두부 1모 와 물 1/2종이컵을 갈아요.", uses: [] }] };
+repairRecipe(mis, null);
+t("한 번만 쓰는 재료(두부)의 과정 글 양을 재료 칸에 맞춤", mis.steps[0].text.startsWith("두부 1/2모"));
+
 console.log(bad ? `${bad}개 실패` : "모두 통과");
 process.exit(bad ? 1 : 0);

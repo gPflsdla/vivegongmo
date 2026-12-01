@@ -30,7 +30,20 @@ export function repairRecipe(recipe, original) {
     else if (/후추|후춧가루|깨/.test(i.name)) i.amount = "1꼬집";
   }
 
-  // 4) 과정 글에 나오는 재료가 그 단계 '쓰는 재료'에 빠져 있으면 넣는다 (요리 화면에 그 단계 양이 보이도록)
+  // 4) 한 번만 쓰는 재료인데 과정 글의 양이 재료 칸과 다르면 재료 칸 양으로 맞춘다 (물·양념처럼 나눠 쓰는 건 제외)
+  const AMT = "(\\d+(?:\\s*[과와]\\s*\\d+\\/\\d+)?(?:\\/\\d+)?\\s*(?:모|개|줌|장|종이컵|밥숟가락|찻숟가락|조각|토막|꼬집|대|쪽|마리|가닥|공기))";
+  for (const ing of recipe.ingredients) {
+    if (/물$|육수|국물|간장|소금|설탕|기름|식용유/.test(ing.name)) continue;
+    const want = String(ing.amount).replace(/\s*\(.*\)\s*$/, "").replace(/^[^\d]+/, "");
+    if (!/^\d/.test(want)) continue;
+    const esc = ing.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const re = new RegExp(`${esc}\\s+${AMT}`, "g");
+    const where = recipe.steps.filter((s) => re.test(s.text) && ((re.lastIndex = 0), true));
+    if (where.length !== 1) continue;
+    where[0].text = where[0].text.replace(re, (m, a) => (a.replace(/\s/g, "") === want.replace(/\s/g, "") ? m : `${ing.name} ${want}`));
+  }
+
+  // 5) 과정 글에 나오는 재료가 그 단계 '쓰는 재료'에 빠져 있으면 넣는다 (요리 화면에 그 단계 양이 보이도록)
   for (const s of recipe.steps) {
     const t = s.text.replace(/\s/g, "");
     const uses = new Set(s.uses || []);

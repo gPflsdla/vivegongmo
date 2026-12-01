@@ -205,7 +205,9 @@ export function stepUnits(text = "") {
   return String(text)
     .replace(/(^|[^\d.])0\.5\s*(종이컵|밥숟가락|찻숟가락)/g, "$11/2$2")
     .replace(/([1-9]\d*)\.5\s*(종이컵|밥숟가락|찻숟가락)/g, "$1과 1/2$2")
-    .replace(/(\d+)과(\d+\/\d+)/g, "$1과 $2").replace(/(물|육수|우유|두유|다시마물|멸치육수)\s*(\d+(?:\.\d+)?)\s*(g|ml|mL|cc)(?![a-zA-Z])/g, (m, n, v, u) => {
+    .replace(/(\d+)과(\d+\/\d+)/g, "$1과 $2")
+    // "1/2모 와" → "1/2모와": 양 뒤 조사 앞의 빈칸 없애기
+    .replace(/(\d[^\s,.]*?(?:모|개|줌|장|컵|숟가락|조각|토막|꼬집|대|쪽|g|mL|ml))\s+(와|과|을|를|이|가|에|으로|로|은|는|도|만)(?=[\s,.]|$)/g, "$1$2").replace(/(물|육수|우유|두유|다시마물|멸치육수)\s*(\d+(?:\.\d+)?)\s*(g|ml|mL|cc)(?![a-zA-Z])/g, (m, n, v, u) => {
     const h = household(n, `${v}${u}`);
     return h.startsWith(`${v}`) ? m : `${n} ${h.replace(/\s*\(.*\)$/, "")}`;
   }).replace(/\((\d+(?:\.\d+)?)\s*(g|ml|mL)\)/g, "");

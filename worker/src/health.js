@@ -69,12 +69,18 @@ const gramsOf = (amount = "") => {
   const m = String(amount).match(/\(\s*([\d.]+)\s*(?:g|mL|ml)\s*\)|^([\d.]+)\s*(?:g|mL|ml)$/);
   return m ? Number(m[1] || m[2]) : null;
 };
-const shortAmount = (a) => String(a).replace(/\s*\(.*\)\s*$/, "").trim();
+export const shortAmount = (a) => String(a).replace(/\s*\(.*\)\s*$/, "").trim();
 
 // 과정 글 속 "재료 이름 + 옛 양"을 새 양으로
-function swapInSteps(recipe, name, oldShort, newShort) {
+export function swapInSteps(recipe, name, oldShort, newShort) {
   if (!oldShort || oldShort === newShort) return;
-  recipe.steps = recipe.steps.map((s) => ({ ...s, text: s.text.split(`${name} ${oldShort}`).join(`${name} ${newShort}`) }));
+  // "얇게 썬 5장"은 글에서 "돼지고기 5장"으로 쓰기도 해서 앞의 설명을 뗀 모양도 찾는다
+  const olds = [...new Set([oldShort, oldShort.replace(/^[^\d]+/, "")])].filter(Boolean);
+  recipe.steps = recipe.steps.map((s) => {
+    let text = s.text;
+    for (const o of olds) text = text.split(`${name} ${o}`).join(`${name} ${newShort}`);
+    return { ...s, text };
+  });
 }
 
 // 원래 레시피가 여러 인분인데 AI가 양을 그대로 옮겼으면, 코드가 1인분으로 나눈다.

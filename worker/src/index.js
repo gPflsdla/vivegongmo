@@ -6,12 +6,12 @@ import { STAGES } from "./rules.js";
 import { checkStage } from "./safety.js";
 import { checkRecipe, ACTIONS, HEAT_ACTIONS, HEATS } from "./quality.js";
 import { household, normalizeUnits, stepUnits } from "./measure.js";
-import { healthPlan, planLines, applyPlan, servingsOf, enforceServing } from "./health.js";
+import { healthPlan, planLines, applyPlan, servingsOf, enforceServing, swapInSteps, shortAmount } from "./health.js";
 import { repairRecipe } from "./repair.js";
 import { recommend, findRecipe, cleanFood } from "./recommend.js";
 
 // 프롬프트·규칙을 바꾸면 이 값을 올려서 예전 저장 결과를 쓰지 않게 한다.
-const CACHE_VERSION = "v12-2026-12-01"; // v5: 단계별 구조(동작·불·시간·재료), 품질 검사, AI 검수, 집 계량
+const CACHE_VERSION = "v13-2026-12-01"; // v5: 단계별 구조(동작·불·시간·재료), 품질 검사, AI 검수, 집 계량
 
 // AI 한 번 부를 때 기다리는 최대 시간. 어르신이 오래 기다리지 않도록.
 const TIMEOUT_MS = 25000;
@@ -101,7 +101,12 @@ export default {
         result.recipe.cautions = [...found.safety.map((p) => p.fix), ...result.recipe.cautions];
       }
       // 5) 남은 g·mL는 집 계량(밥숟가락·종이컵·개)으로
-      result.recipe.ingredients = result.recipe.ingredients.map((i) => ({ ...i, amount: household(i.name, i.amount) }));
+      //    재료 칸 양을 다시 계산해 바뀌면 과정 글 속 같은 양도 같이 바꾼다 (재료 칸과 과정 글이 서로 다르지 않게)
+      for (const i of result.recipe.ingredients) {
+        const before = shortAmount(i.amount);
+        i.amount = household(i.name, i.amount);
+        swapInSteps(result.recipe, i.name, before, shortAmount(i.amount));
+      }
       // 6) 여러 인분 레시피면 1인분으로, 모호한 양·빠진 재료 표시·제목 정리는 코드가 고친다.
       if (recipe) enforceServing(result.recipe, recipe);
       repairRecipe(result.recipe, recipe);
