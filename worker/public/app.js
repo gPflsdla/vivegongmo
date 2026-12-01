@@ -358,6 +358,7 @@ async function findRecipes(mode, text) {
     const data = await api("/api/recommend", { mode, text, profile: profileForApi(), today: todayForApi() }, true);
     state.words = data.words;
     state.items = data.items;
+    state.unknown = data.unknown || [];
     if (mode === "food" && data.food) state.text = data.food; // "김치찌개 먹고 싶어" → "김치찌개"
     renderPick();
   } catch (err) {
@@ -382,8 +383,13 @@ function miniIngs(names, amounts = {}, need = false) {
 }
 
 function renderPick() {
+  const none = state.items.length === 0;
+  $("#pick-title").innerHTML = none ? "맞는 메뉴를<br />못 찾았어요" : "이 중에서<br />골라 주세요";
+  const unknown = state.unknown || [];
   $("#pick-sub").textContent = state.mode === "ingredients"
-    ? `${josa(state.words.join("·"), "으로/로")} 만들 수 있어요`
+    ? (none
+      ? (unknown.length ? `${josa(`‘${unknown.join(", ")}’`, "은/는")} 레시피 모음에 없는 재료예요.` : "")
+      : `${josa(state.words.join("·"), "으로/로")} 만들 수 있어요`)
     : `${josa(`‘${state.text}’`, "과/와")} 비슷한 메뉴예요`;
   const cards = state.items.map((it, k) => {
     const mp = it.mealPercent || {};
@@ -409,7 +415,9 @@ function renderPick() {
       el("p", { class: "sub" }, cards.length ? "찾는 메뉴가 없으면" : "레시피 모음에 딱 맞는 메뉴가 없어요."),
       el("button", { class: "btn outline", onclick: () => convert({ food: state.text, name: state.text, icon: dishIcon(state.text) }) }, `‘${state.text}’ 그대로 바꾸기`)));
   } else if (cards.length === 0) {
-    cards.push(el("p", { class: "empty" }, "이 재료로 만들 수 있는 메뉴를 못 찾았어요. 재료를 조금 더 말씀해 주세요."));
+    cards.push(el("article", { class: "empty" },
+      el("p", { class: "sub" }, "두부, 감자, 달걀처럼 집에 있는 재료를 하나씩 말씀해 주세요."),
+      el("button", { class: "btn primary", onclick: () => show("home") }, "다시 말하기")));
   }
   $("#pick-hint").hidden = !state.items.some((i) => i.amounts && Object.keys(i.amounts).length);
   $("#pick-list").replaceChildren(...cards);

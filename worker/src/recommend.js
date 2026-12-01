@@ -156,6 +156,7 @@ export function recommend({ mode, text, profile, today }) {
   if (words.length === 0) return { words, items: [], food: mode === "food" ? text : undefined };
 
   let scored;
+  let unknown = [];
   if (mode === "food") {
     const q = String(text).replace(/\s/g, "");
     // 계란·달걀은 같은 말로 본다
@@ -171,6 +172,11 @@ export function recommend({ mode, text, profile, today }) {
       return { r, score: hit, matched: [] };
     });
   } else {
+    // 레시피 모음 어디에도 없는 말("ㅁㄴㅇㄹ", "아무거나")은 재료로 보지 않는다
+    const known = words.filter((w) => RECIPES.some((r) => r.all.some((m) => matches(m, w))));
+    unknown = words.filter((w) => !known.includes(w));
+    words.length = 0;
+    words.push(...known);
     scored = RECIPES.map((r) => {
       const matched = r.main.filter((m) => words.some((w) => matches(m, w)));
       const usedWords = words.filter((w) => r.main.some((m) => matches(m, w))).length;
@@ -187,7 +193,7 @@ export function recommend({ mode, text, profile, today }) {
     .sort((a, b) => b._score - b._penalty - (a._score - a._penalty))
     .slice(0, 3)
     .map(({ _score, _penalty, ...rest }) => rest);
-  return { words, items, food: mode === "food" ? text : undefined };
+  return { words, items, unknown, food: mode === "food" ? text : undefined };
 }
 
 export function findRecipe(id) {
