@@ -649,10 +649,22 @@ $("#done-again").addEventListener("click", () => { state.step = 0; openCook(); }
 $("#done-other").addEventListener("click", () => { if (state.items && state.items.length) renderPick(); else openHome(); });
 
 // ---------- 읽어 주기 ----------
+// 소리로 읽을 때는 괄호 속 무게(50g)·크기(2cm)는 빼고, 분수는 말로 ("1/2" → "반")
+function forEar(text) {
+  return String(text)
+    .replace(/\s*\([^)]*\)/g, "")
+    .replace(/(\d+)[과와]\s*1\/2\s*([가-힣]+)/g, "$1$2 반")
+    .replace(/(^|[^\d])1\/2/g, "$1반 ")
+    .replace(/(\d+)\/(\d+)/g, (m, a, b) => `${b}분의 ${a} `)
+    .replace(/0\.5\s*(cm|센티미터)(\s*크기)?/g, "새끼손톱 반만 한 크기")
+    .replace(/(\d+(?:\.\d+)?)\s*cm/g, "$1센티미터")
+    .replace(/\s+/g, " ")
+    .trim();
+}
 function speak(text) {
   if (!("speechSynthesis" in window)) return;
   speechSynthesis.cancel();
-  const u = new SpeechSynthesisUtterance(text);
+  const u = new SpeechSynthesisUtterance(forEar(text));
   u.lang = "ko-KR";
   u.rate = 0.9;
   speechSynthesis.speak(u);
