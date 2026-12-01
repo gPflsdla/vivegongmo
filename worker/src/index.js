@@ -10,7 +10,7 @@ import { healthPlan, planLines, applyPlan } from "./health.js";
 import { recommend, findRecipe } from "./recommend.js";
 
 // 프롬프트·규칙을 바꾸면 이 값을 올려서 예전 저장 결과를 쓰지 않게 한다.
-const CACHE_VERSION = "v10-2026-12-01"; // v5: 단계별 구조(동작·불·시간·재료), 품질 검사, AI 검수, 집 계량
+const CACHE_VERSION = "v11-2026-12-01"; // v5: 단계별 구조(동작·불·시간·재료), 품질 검사, AI 검수, 집 계량
 
 // AI 한 번 부를 때 기다리는 최대 시간. 어르신이 오래 기다리지 않도록.
 const TIMEOUT_MS = 25000;
@@ -76,7 +76,7 @@ export default {
 
       // 2) 코드 검사: 따라 할 수 있는지(quality) + 씹기 단계 안전(safety)
       const inspect = (r) => ({
-        quality: checkRecipe(r, recipe),
+        quality: [...checkRecipe(r, recipe), ...methodIssues(r, today)],
         safety: checkStage({ ...r, steps: r.steps.map((x) => x.text) }, stageNo),
       });
       let found = inspect(result.recipe);
@@ -131,6 +131,14 @@ function cleanProfile(p = {}) {
 }
 function cleanToday(t) {
   return (Array.isArray(t) ? t : []).filter((x) => TODAY.includes(x));
+}
+
+// 소화가 안 되는 날에 볶기·굽기·튀기기가 남아 있으면 검수에서 고치게 한다.
+function methodIssues(r, today) {
+  if (!today.includes("indigestion")) return [];
+  return r.steps
+    .map((s, i) => (["볶기", "굽기"].includes(s.action) || /튀기|튀겨/.test(s.text) ? `${i + 1}단계가 '${s.action}'야. 오늘 소화가 안 되는 분이니 끓이기·찌기·데치기로 바꿔 (기름 없이 물을 조금 넣고 익히기).` : null))
+    .filter(Boolean);
 }
 
 // 몸 상태에 맞춘 조리 지시 (일반 식생활 안내 수준, 치료식 아님)
