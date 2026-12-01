@@ -65,6 +65,7 @@ h2 small { font-weight: 500; color: var(--sub); font-size: 15px; margin-left: 6p
   background: #fff; border: 1.5px solid var(--line); box-shadow: var(--shadow); font-size: 15px; font-weight: 700;
 }
 .pill { min-height: 44px; }
+.logo { height: 38px; width: auto; display: block; }
 .dot { width: 14px; height: 14px; border-radius: 50%; background: var(--peach); display: inline-block; flex: none; }
 .dot.peach { background: #ffd7b8; } .dot.pink { background: #fbcfc9; } .dot.butter { background: #ffe79a; }
 .hello { color: var(--sub); font-size: 16px; display: inline-flex; align-items: center; gap: 8px; }
