@@ -43,7 +43,7 @@ const LEXICON = (() => {
     .sort((a, b) => b.length - a.length);
 })();
 
-const VAGUE = /조금|약간|적당량|적당히|적당한|알맞게|넉넉히|적당|소량/;
+const VAGUE = /조금|약간|적당량|적당히|적당한|알맞게|넉넉히|적당|소량|기호에\s*따라|취향껏|입맛에\s*맞게/;
 const STEP_REF = /\d+\s*(의|번)(\s|[가-힣])/; // "2의 검은깨", "3번 재료"
 
 function textHas(text, name) {
@@ -64,7 +64,7 @@ export function checkRecipe(recipe, original = null) {
   // 재료 양
   for (const i of ings) {
     if (!i.amount) add(`재료 '${i.name}'의 양이 비어 있어. 밥숟가락·찻숟가락·종이컵·개·모처럼 집에서 재는 단위로 적어.`);
-    else if (VAGUE.test(i.amount) && !/꼬집|숟가락|종이컵|개|모/.test(i.amount)) {
+    else if (VAGUE.test(i.amount) && !/\d\s*(?:과\s*\d\/\d)?\s*(꼬집|밥숟가락|찻숟가락|종이컵|개|모)/.test(i.amount)) {
       add(`재료 '${i.name}'의 양이 '${i.amount}'라서 얼마인지 몰라. ${/소금|후추/.test(i.name) ? "'1꼬집'처럼" : "밥숟가락·종이컵·개처럼"} 정확히 적어.`);
     }
     // 덩어리 재료를 숟가락으로 재라고 한 경우 (두부 2밥숟가락 ✕)
@@ -95,7 +95,8 @@ export function checkRecipe(recipe, original = null) {
     // 글에 재료 이름이 나오는데 목록에 없는 경우 (엉뚱한 재료가 튀어나옴)
     const t = s.text.replace(/\s/g, "");
     for (const w of LEXICON) {
-      if (t.includes(w) && !ings.some((i) => same(i.name, w))) {
+      const bare = w.replace(/^(불린|삶은|데친|다진|볶은|익힌|간|썬|구운|찐)/, "");
+      if (t.includes(w) && !ings.some((i) => same(i.name, w) || (bare !== w && bare && same(i.name, bare)))) {
         add(`${no}단계 글에 '${w}'가 나오는데 재료 목록에 없어. 재료를 잘못 쓴 거면 고치고, 필요하면 재료 목록에 양과 함께 넣어.`);
         break;
       }

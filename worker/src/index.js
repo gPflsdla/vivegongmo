@@ -6,11 +6,12 @@ import { STAGES } from "./rules.js";
 import { checkStage } from "./safety.js";
 import { checkRecipe, ACTIONS, HEAT_ACTIONS, HEATS } from "./quality.js";
 import { household, normalizeUnits, stepUnits } from "./measure.js";
-import { healthPlan, planLines, applyPlan } from "./health.js";
+import { healthPlan, planLines, applyPlan, servingsOf, enforceServing } from "./health.js";
+import { repairRecipe } from "./repair.js";
 import { recommend, findRecipe, cleanFood } from "./recommend.js";
 
 // 프롬프트·규칙을 바꾸면 이 값을 올려서 예전 저장 결과를 쓰지 않게 한다.
-const CACHE_VERSION = "v11-2026-12-01"; // v5: 단계별 구조(동작·불·시간·재료), 품질 검사, AI 검수, 집 계량
+const CACHE_VERSION = "v12-2026-12-01"; // v5: 단계별 구조(동작·불·시간·재료), 품질 검사, AI 검수, 집 계량
 
 // AI 한 번 부를 때 기다리는 최대 시간. 어르신이 오래 기다리지 않도록.
 const TIMEOUT_MS = 25000;
@@ -76,7 +77,7 @@ export default {
 
       // 2) 코드 검사: 따라 할 수 있는지(quality) + 씹기 단계 안전(safety)
       const inspect = (r) => ({
-        quality: [...checkRecipe(r, recipe), ...methodIssues(r, today)],
+        quality: [...checkRecipe(r, recipe), ...methodIssues(r, today, stageNo)],
         safety: checkStage({ ...r, steps: r.steps.map((x) => x.text) }, stageNo),
       });
       let found = inspect(result.recipe);
@@ -101,7 +102,10 @@ export default {
       }
       // 5) 남은 g·mL는 집 계량(밥숟가락·종이컵·개)으로
       result.recipe.ingredients = result.recipe.ingredients.map((i) => ({ ...i, amount: household(i.name, i.amount) }));
-      // 6) 줄이기로 한 양념이 정말 줄었는지 확인하고, 아니면 코드가 맞춘다.
+      // 6) 여러 인분 레시피면 1인분으로, 모호한 양·빠진 재료 표시·제목 정리는 코드가 고친다.
+      if (recipe) enforceServing(result.recipe, recipe);
+      repairRecipe(result.recipe, recipe);
+      // 7) 줄이기로 한 양념이 정말 줄었는지 확인하고, 아니면 코드가 맞춘다.
       const health = applyPlan(result.recipe, plan);
       const out = {
         ...result.recipe,
@@ -135,11 +139,15 @@ function cleanToday(t) {
 }
 
 // 소화가 안 되는 날에 볶기·굽기·튀기기가 남아 있으면 검수에서 고치게 한다.
-function methodIssues(r, today) {
-  if (!today.includes("indigestion")) return [];
-  return r.steps
-    .map((s, i) => (["볶기", "굽기"].includes(s.action) || /튀기|튀겨/.test(s.text) ? `${i + 1}단계가 '${s.action}'야. 오늘 소화가 안 되는 분이니 끓이기·찌기·데치기로 바꿔 (기름 없이 물을 조금 넣고 익히기).` : null))
+function methodIssues(r, today, stageNo = 1) {
+  // 기름에 튀기기는 뜨거운 기름이 위험하고(화상), 튀김옷이 딱딱해져서 어느 단계든 다른 방법으로
+  const fried = r.steps
+    .map((s, i) => (/튀기|튀겨|튀김기름/.test(s.text) ? `${i + 1}단계에서 기름에 튀겨. 어르신이 집에서 하기엔 뜨거운 기름이 위험해. 튀기지 말고 찌거나 삶거나, 팬에 기름을 조금만 둘러 익히는 방법으로 바꾸고, 튀김기름은 재료에서 빼.` : null))
     .filter(Boolean);
+  if (!today.includes("indigestion")) return fried;
+  return [...fried, ...r.steps
+    .map((s, i) => (["볶기", "굽기"].includes(s.action) ? `${i + 1}단계가 '${s.action}'야. 오늘 소화가 안 되는 분이니 끓이기·찌기·데치기로 바꿔 (기름 없이 물을 조금 넣고 익히기).` : null))
+    .filter(Boolean)];
 }
 
 // 몸 상태에 맞춘 조리 지시 (일반 식생활 안내 수준, 치료식 아님)
@@ -275,7 +283,9 @@ function originalText(recipe) {
     const x = t.replace(/^\d+\.\s*/, "").replace(/\s*\n\s*/g, " ").replace(/\b\d+\s*의\s*/g, "").replace(/\d+번\s*/g, "");
     return `${i + 1}) ${x}`;
   });
-  return `재료: ${recipe.ingredientsText.replace(/\n/g, " / ")}\n만드는 법: ${steps.join(" ")}`;
+  const n = servingsOf(recipe);
+  const serving = n > 1 ? `\n(이 원래 레시피는 약 ${n}인분 양이야. 모든 재료와 물의 양을 1/${n}로 줄여서 1인분으로 써.)` : "";
+  return `재료: ${recipe.ingredientsText.replace(/\n/g, " / ")}${serving}\n만드는 법: ${steps.join(" ")}`;
 }
 
 const COMMON_RULES = `[지켜야 할 것]
@@ -288,6 +298,7 @@ const COMMON_RULES = `[지켜야 할 것]
 - 요즘은 깨·곡물을 씻어서 팔기 때문에 "돌 고르기", "돌멩이 거르기" 같은 옛날식 손질은 빼. 대신 시판 볶은 깨처럼 바로 쓸 수 있는 재료로 써.
 - 김치·깍두기·젓갈처럼 사 두는 반찬은 새로 담그지 말고 손질만 해.
 - 전분·찹쌀풀은 걸쭉하게만 해. 모양을 굳힐 때는 반드시 응고제를 쓰고, 응고제가 없으면 "굳힌다"고 쓰지 마. "무"(채소)와 "무스"를 헷갈리지 마.
+- 기름에 튀기지 마. 원래 튀김이면 찌기·삶기나 팬에 기름을 조금만 둘러 익히는 방법으로 바꿔 (뜨거운 기름은 어르신에게 위험해).
 - 의학적 조언은 하지 마.
 
 [양 쓰는 법 — 저울 없이 따라 할 수 있게]

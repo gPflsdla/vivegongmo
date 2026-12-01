@@ -1,5 +1,6 @@
 // 몸 상태별 양 조절(worker/src/health.js) 시험. 실행: npm test
-import { healthPlan, applyPlan, parseGrams } from "../worker/src/health.js";
+import { healthPlan, applyPlan, parseGrams, servingsOf, enforceServing } from "../worker/src/health.js";
+import { repairRecipe } from "../worker/src/repair.js";
 import { findRecipe } from "../worker/src/recommend.js";
 import { toMl } from "../worker/src/measure.js";
 
@@ -34,6 +35,22 @@ t("저염된장만 줄이고 콩은 그대로", /\(5g\)/.test(soup.ingredients[1
 // 집 계량이 같아 보여도 무게가 줄면 표시
 const oil = { ingredients: [{ name: "참기름", amount: "1/2찻숟가락 (0.5g)", prep: "" }], steps: [] };
 t("참기름 1g→0.5g도 바꾼 것으로 표시", applyPlan(oil, [{ name: "참기름", from: 1, to: 0.5, remove: false, why: ["콜레스테롤"] }]).length === 1);
+
+// 여러 인분 레시피
+t("된장 두부찌개(두부 1모·돼지고기 100g)는 2인분", servingsOf(findRecipe("137")) === 2);
+t("된장국(1인분)은 1인분", servingsOf(findRecipe("37")) === 1);
+const stew = { ingredients: [{ name: "두부", amount: "1모 (320g)", prep: "" }, { name: "된장", amount: "1밥숟가락 (20g)", prep: "" }, { name: "돼지고기", amount: "손바닥 크기 1장 (100g)", prep: "" }, { name: "김치", amount: "1/2줌 (140g)", prep: "" }],
+  steps: [{ text: "된장 1밥숟가락을 풀어요.", action: "끓이기", heat: "중불", minutes: 3, uses: ["된장"] }] };
+t("AI가 2인분 양을 그대로 쓰면 코드가 1인분으로 나눔", enforceServing(stew, findRecipe("137")) >= 1.5 && /\(1[01]g\)/.test(stew.ingredients[1].amount));
+t("과정 글의 된장 양도 같이 바뀜", !stew.steps[0].text.includes("된장 1밥숟가락"));
+t("고혈압 계획도 1인분 기준 (된장 20g→1인분 10g→5g)", healthPlan(findRecipe("137"), { conditions: ["hypertension"] }, []).find((p) => p.name === "된장").to === 5);
+// 다듬기
+const rr = { title: "전복죽 (3단계)", ingredients: [{ name: "설탕", amount: "기호에 따라 적당한 숟가락", prep: "준비해요" }], steps: [{ text: "설탕을 넣어요.", uses: [] }] };
+repairRecipe(rr, findRecipe("793"));
+t("제목의 '(3단계)' 떼기", rr.title === "전복죽");
+t("'기호에 따라 적당한' 양 채우기", /\d/.test(rr.ingredients[0].amount));
+t("'준비해요' 같은 손질 문구 지우기", rr.ingredients[0].prep === "");
+t("과정 글에 나온 재료를 쓰는 재료에 넣기", rr.steps[0].uses.includes("설탕"));
 
 console.log(bad ? `${bad}개 실패` : "모두 통과");
 process.exit(bad ? 1 : 0);

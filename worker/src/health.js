@@ -29,6 +29,15 @@ export function parseGrams(text = "") {
   return out;
 }
 
+// 원래 레시피가 몇 인분 양인지 어림한다. 물·육수·기름을 뺀 재료 무게가 550g을 넘으면 350g을 1인분으로 본다.
+// (식약처 레시피 중 약 10%가 2~4인분 양으로 적혀 있음. 그대로 두면 간장 2밥숟가락을 한 사람이 먹게 됨)
+const NOT_SOLID = /물$|육수|쌀뜨물|국물|다시마물|우유|두유|기름$|식용유/;
+export function servingsOf(recipe) {
+  if (!recipe) return 1;
+  const solids = parseGrams(recipe.ingredientsText).filter((x) => !NOT_SOLID.test(x.name)).reduce((a, b) => a + b.g, 0);
+  return solids > 550 ? Math.max(2, Math.round(solids / 350)) : 1;
+}
+
 const round = (v) => (v >= 5 ? Math.round(v) : Math.round(v * 2) / 2);
 
 // 원래 레시피 + 몸 상태 → 줄일(뺄) 재료 목록
@@ -36,7 +45,9 @@ export function healthPlan(recipe, profile = {}, today = []) {
   if (!recipe) return [];
   const on = new Set([...(profile.conditions || []), ...today]);
   const plan = [];
-  for (const { name, g } of parseGrams(recipe.ingredientsText)) {
+  const n = servingsOf(recipe);
+  for (const { name, g: whole } of parseGrams(recipe.ingredientsText)) {
+    const g = round(whole / n); // 1인분 양을 기준으로 줄인다
     const hit = HEALTH_RULES.filter(([key, re]) => on.has(key) && re.test(name));
     if (!hit.length) continue;
     const factor = Math.min(...hit.map((h) => h[2]));
@@ -59,6 +70,31 @@ const gramsOf = (amount = "") => {
   return m ? Number(m[1] || m[2]) : null;
 };
 const shortAmount = (a) => String(a).replace(/\s*\(.*\)\s*$/, "").trim();
+
+// 과정 글 속 "재료 이름 + 옛 양"을 새 양으로
+function swapInSteps(recipe, name, oldShort, newShort) {
+  if (!oldShort || oldShort === newShort) return;
+  recipe.steps = recipe.steps.map((s) => ({ ...s, text: s.text.split(`${name} ${oldShort}`).join(`${name} ${newShort}`) }));
+}
+
+// 원래 레시피가 여러 인분인데 AI가 양을 그대로 옮겼으면, 코드가 1인분으로 나눈다.
+// 돌려주는 값: 나눈 배수 (안 나눴으면 1)
+export function enforceServing(recipe, original) {
+  const n = servingsOf(original);
+  if (n < 2) return 1;
+  const target = parseGrams(original.ingredientsText).filter((x) => !NOT_SOLID.test(x.name)).reduce((a, b) => a + b.g, 0) / n;
+  const now = recipe.ingredients.filter((i) => !NOT_SOLID.test(i.name)).reduce((a, i) => a + (gramsOf(i.amount) || 0), 0);
+  if (now <= target * 1.5) return 1;
+  const factor = target / now;
+  for (const ing of recipe.ingredients) {
+    const g = gramsOf(ing.amount);
+    if (g == null) continue;
+    const old = shortAmount(ing.amount);
+    ing.amount = household(ing.name, `${round(g * factor)}${/mL|ml/.test(ing.amount) ? "mL" : "g"}`);
+    swapInSteps(recipe, ing.name, old, shortAmount(ing.amount));
+  }
+  return Math.round((1 / factor) * 10) / 10;
+}
 
 // 변환 결과에 계획을 지킨다. 덜 줄였으면 재료 칸과 과정 글의 양을 고친다.
 // 돌려주는 값: 화면에 보여 줄 "몸 상태에 맞춰 바꾼 것" 목록
@@ -87,9 +123,7 @@ export function applyPlan(recipe, plan) {
       const next = household(ing.name, `${p.to}g`);
       ing.amount = next;
       const nextShort = shortAmount(next);
-      if (old && old !== nextShort) {
-        recipe.steps = recipe.steps.map((s) => ({ ...s, text: s.text.split(`${ing.name} ${old}`).join(`${ing.name} ${nextShort}`) }));
-      }
+      swapInSteps(recipe, ing.name, old, nextShort);
     }
     // 집 계량으로는 같아 보여도(1g·0.5g 모두 '1/2찻숟가락') 무게가 줄었으면 무게를 같이 보여 준다.
     let from = fromText;
