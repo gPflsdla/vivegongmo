@@ -494,7 +494,9 @@ function renderStep() {
     const m = st.text.replace(/\s+/g, " ").match(new RegExp(`${x.name.replace(/\s/g, "\\s?")}\\s*((?:\\d+(?:\\s*[과와]\\s*)?)?\\d*\\/?\\d+\\s*(?:종이컵|밥숟가락|찻숟가락|꼬집|개|모|줌|쪽))`));
     if (m) return m[1];
     const times = steps.filter((_, k) => { const t = stepOf(k); return t.uses.some((u) => u.replace(/\s/g, "") === n) || t.text.replace(/\s/g, "").includes(n); }).length;
-    return times > 1 ? `${x.amount ? x.amount.replace(/\s*\(.*\)$/, "") + " 중 " : ""}나눠 써요` : x.amount;
+    // 물·양념처럼 조금씩 나눠 붓는 것만 '나눠 써요'. 단호박처럼 한 번 손질해 계속 쓰는 재료는 전체 양 그대로
+    const splittable = /물|육수|우유|두유|소금|간장|설탕|기름|식초|가루|장$/.test(n);
+    return times > 1 && splittable ? `${x.amount ? x.amount.replace(/\s*\(.*\)$/, "") + " 중 " : ""}나눠 써요` : x.amount;
   };
   $("#cook-uses").replaceChildren(...used.map((x) => {
     const a = stepAmount(x);
