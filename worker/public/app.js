@@ -1,4 +1,4 @@
-// 오물조물 — 화면 흐름
+// 이로운 밥상 — 화면 흐름
 // 첫 화면 → 처음 설정(3단계) → 홈 → 말한 내용 확인 → 추천 3개 → 재료 준비 → 요리 모드 (+ 기다림·오류)
 // 건강 정보(지병)는 서버에 저장하지 않고 이 기기(localStorage)에만 둔다.
 import { dishIcon, ingIcon, iconUrl } from "/food-icons.js";
