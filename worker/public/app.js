@@ -440,6 +440,10 @@ function renderPrep() {
         el("span", { class: `ic-wrap ${TILE_COLORS[k % TILE_COLORS.length]}` }, img(ingIcon(i.name))),
         el("span", {}, el("b", {}, i.name), el("span", { class: "amt" }, i.amount), i.prep ? el("small", {}, i.prep) : null))),
   );
+  const fit = r.health || [];
+  $("#prep-health-wrap").hidden = fit.length === 0;
+  $("#prep-health").replaceChildren(...fit.map((h) =>
+    el("li", {}, el("b", { class: "inline" }, h.name), ` ${h.from} → `, el("b", { class: "inline" }, h.to), el("small", {}, ` (${h.why.join("·")})`))));
   $("#prep-cautions-wrap").hidden = r.cautions.length === 0;
   $("#prep-cautions").replaceChildren(...r.cautions.map((c) => el("li", {}, c)));
   const item = state.items?.find((i) => r.source && i.id === r.source.id);
@@ -453,7 +457,9 @@ function renderPrep() {
 }
 $("#prep-read").addEventListener("click", () => {
   const r = state.recipe;
-  speak(`${r.title}. ${r.summary} 재료는 ${r.ingredients.map((i) => `${i.name} ${i.amount}`).join(", ")}입니다.`);
+  const eun = (w) => { const c = w.charCodeAt(w.length - 1) - 0xac00; return c >= 0 && c < 11172 && c % 28 ? "은" : "는"; };
+  const fit = (r.health || []).map((h) => `${h.name}${eun(h.name)} ${h.to === "뺐어요" ? "뺐어요" : `${h.to}로 줄였어요`}`).join(", ");
+  speak(`${r.title}. ${r.summary} ${fit ? `몸 상태에 맞춰 ${fit}. ` : ""}재료는 ${r.ingredients.map((i) => `${i.name} ${i.amount}`).join(", ")}입니다.`);
 });
 $("#prep-start").addEventListener("click", () => { state.step = 0; openCook(); });
 

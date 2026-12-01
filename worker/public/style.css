@@ -279,6 +279,10 @@ h2 small { font-weight: 500; color: var(--sub); font-size: 15px; margin-left: 6p
 .side { display: grid; gap: 14px; align-content: start; }
 .note { border-radius: 20px; padding: 14px 18px; font-size: 16.5px; margin: 0; }
 .note.warn { background: var(--warn-bg); color: #6d2a20; }
+.note.fit { background: #e8f5e4; color: #24452a; }
+.note.fit > b { color: #2f6b3a; }
+.note b.inline { display: inline; margin: 0; color: inherit; }
+.note.fit small { color: #5b7a60; }
 .note b { display: block; color: var(--warn-ink); margin-bottom: 4px; }
 .note ul { margin: 0; padding-left: 20px; }
 .bars { display: grid; grid-template-columns: auto 1fr auto; gap: 8px 12px; align-items: center; font-size: 16px; margin-top: 8px; }

@@ -6,10 +6,11 @@ import { STAGES } from "./rules.js";
 import { checkStage } from "./safety.js";
 import { checkRecipe, ACTIONS, HEAT_ACTIONS, HEATS } from "./quality.js";
 import { household, normalizeUnits, stepUnits } from "./measure.js";
+import { healthPlan, planLines, applyPlan } from "./health.js";
 import { recommend, findRecipe } from "./recommend.js";
 
 // 프롬프트·규칙을 바꾸면 이 값을 올려서 예전 저장 결과를 쓰지 않게 한다.
-const CACHE_VERSION = "v8-2026-12-01"; // v5: 단계별 구조(동작·불·시간·재료), 품질 검사, AI 검수, 집 계량
+const CACHE_VERSION = "v9-2026-12-01"; // v5: 단계별 구조(동작·불·시간·재료), 품질 검사, AI 검수, 집 계량
 
 // AI 한 번 부를 때 기다리는 최대 시간. 어르신이 오래 기다리지 않도록.
 const TIMEOUT_MS = 25000;
@@ -60,7 +61,9 @@ export default {
       if (cached) return json({ ...cached, cached: true });
 
       const stageNo = Number(body.stage);
-      const extra = { recipe, health: healthLines(profile, today) };
+      // 몸 상태: 조리법 지시(말) + 줄일 양념 양(코드로 계산한 숫자)
+      const plan = healthPlan(recipe, profile, today);
+      const extra = { recipe, health: [...healthLines(profile, today), ...planLines(plan)] };
 
       // 1) 바꾸기. 형식이 어긋난 답이 오면 한 번만 다시 받는다. (#2)
       let result;
@@ -98,8 +101,11 @@ export default {
       }
       // 5) 남은 g·mL는 집 계량(밥숟가락·종이컵·개)으로
       result.recipe.ingredients = result.recipe.ingredients.map((i) => ({ ...i, amount: household(i.name, i.amount) }));
+      // 6) 줄이기로 한 양념이 정말 줄었는지 확인하고, 아니면 코드가 맞춘다.
+      const health = applyPlan(result.recipe, plan);
       const out = {
         ...result.recipe,
+        health,
         check: { reviewed, changes: result.changes || [], qualityLeft: found.quality, safetyLeft: found.safety.length },
         stage: Number(body.stage),
         stageLabel: stage.label,

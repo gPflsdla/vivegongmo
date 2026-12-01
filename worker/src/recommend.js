@@ -60,7 +60,8 @@ function assess(r, profile = {}, today = []) {
       penalty += 2;
       badges.push("짠 편이에요");
       notes.push("국물은 조금만 드시고, 간장·소금은 반만 넣어 보세요.");
-    } else badges.push("싱거운 편");
+    } else if (n.sodium_mg <= perMealNa * 0.7) badges.push("싱거운 편");
+    // 70~100%는 '보통'이라 따로 표시하지 않는다 (92%를 '싱거운 편'이라 하면 틀린 말이 된다)
   }
   if (cond.has("diabetes") && share.carb != null && share.carb > 65) {
     penalty += 2;

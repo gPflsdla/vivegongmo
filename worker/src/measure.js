@@ -179,13 +179,18 @@ export function normalizeUnits(text = "") {
 
 // "1/2종이컵", "1과 1/2밥숟가락" → 숫자 (종이컵은 mL, 숟가락은 mL로)
 export function toMl(amount = "") {
-  const t = normalizeUnits(amount);
-  const m = t.match(/(\d+(?:\.\d+)?)(?:\s*[과와]\s*(\d+)\/(\d+))?(?:\/(\d+))?\s*(종이컵|밥숟가락|찻숟가락)/);
-  if (!m) return null;
-  let v = Number(m[1]);
-  if (m[4]) v = v / Number(m[4]);
-  if (m[2]) v += Number(m[2]) / Number(m[3]);
-  return v * (m[5] === "종이컵" ? CUP_ML : m[5] === "밥숟가락" ? SPOON_ML : 5);
+  // "1종이컵과 2밥숟가락"처럼 여러 단위가 이어지면 모두 더한다. 괄호 속 무게는 뺀다.
+  const t = normalizeUnits(amount).replace(/\(.*?\)/g, "");
+  const re = /(\d+(?:\.\d+)?)(?:\s*[과와]\s*(\d+)\/(\d+))?(?:\/(\d+))?\s*(종이컵|밥숟가락|찻숟가락)/g;
+  let sum = 0;
+  let m;
+  while ((m = re.exec(t))) {
+    let v = Number(m[1]);
+    if (m[4]) v = v / Number(m[4]);
+    if (m[2]) v += Number(m[2]) / Number(m[3]);
+    sum += v * (m[5] === "종이컵" ? CUP_ML : m[5] === "밥숟가락" ? SPOON_ML : 5);
+  }
+  return sum || null;
 }
 
 // 과정 글 속 "물 30g", "우유 100ml"처럼 무게로 적힌 액체를 집 계량으로
