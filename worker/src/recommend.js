@@ -1,6 +1,7 @@
 // 재료 또는 음식 이름으로 식약처 레시피 중 3개를 골라 준다.
 // 몸 상태(지병·오늘 증상)는 순서와 주의 표시에만 쓰고, 치료식처럼 말하지 않는다.
 import { RECIPES } from "./recipes.js";
+import { household } from "./measure.js";
 import { mealPercent, energyShare, dailyFor } from "./nutrition.js";
 
 const SYNONYMS = {
@@ -92,7 +93,7 @@ function toItem(r, matched, profile, today) {
   const main = r.main.slice(0, 4);
   const missing = r.main.filter((m) => !matched.includes(m)).slice(0, 3);
   const amounts = {};
-  for (const n of new Set([...main, ...matched, ...missing])) if (r.amounts?.[n]) amounts[n] = r.amounts[n];
+  for (const n of new Set([...main, ...matched, ...missing])) if (r.amounts?.[n]) amounts[n] = household(n, r.amounts[n]);
   return {
     id: r.id,
     name: r.name,

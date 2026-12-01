@@ -4,10 +4,12 @@
 // - POST /api/convert   { recipeId 또는 food, stage: 1|2|3, profile, today } → 바뀐 레시피 JSON
 import { STAGES } from "./rules.js";
 import { checkStage } from "./safety.js";
+import { checkRecipe, ACTIONS, HEAT_ACTIONS, HEATS } from "./quality.js";
+import { household } from "./measure.js";
 import { recommend, findRecipe } from "./recommend.js";
 
 // 프롬프트·규칙을 바꾸면 이 값을 올려서 예전 저장 결과를 쓰지 않게 한다.
-const CACHE_VERSION = "v4-2026-12-01"; // v4: 피할 재료 이중 검사 추가
+const CACHE_VERSION = "v5-2026-12-01"; // v5: 단계별 구조(동작·불·시간·재료), 품질 검사, AI 검수, 집 계량
 
 // AI 한 번 부를 때 기다리는 최대 시간. 어르신이 오래 기다리지 않도록.
 const TIMEOUT_MS = 25000;
@@ -59,32 +61,46 @@ export default {
 
       const stageNo = Number(body.stage);
       const extra = { recipe, health: healthLines(profile, today) };
-      // 형식이 어긋난 답이 오면 한 번만 다시 받는다. (#2)
+
+      // 1) 바꾸기. 형식이 어긋난 답이 오면 한 번만 다시 받는다. (#2)
       let result;
       try {
-        result = await convertWithGemini(env, food, stageNo, stage, extra);
+        result = await convertWithGemini(env, buildPrompt(food, stageNo, stage, extra));
       } catch (err) {
         if (!(err instanceof FormatError)) throw err;
-        result = await convertWithGemini(env, food, stageNo, stage, extra);
+        result = await convertWithGemini(env, buildPrompt(food, stageNo, stage, extra));
       }
-      // 단계별 피할 재료·형태 이중 검사: 걸리면 고칠 점을 알려 주고 한 번 더 받는다.
-      // 그래도 남으면 레시피는 보여 주되, 맨 앞 주의 문구로 알려 준다.
-      let problems = checkStage(result.recipe, stageNo);
-      let safetyRetried = false;
-      if (problems.length) {
-        safetyRetried = true;
-        try {
-          const again = await convertWithGemini(env, food, stageNo, stage, { ...extra, fixes: problems.map((p) => p.why) });
-          const left = checkStage(again.recipe, stageNo);
-          if (left.length <= problems.length) { result = again; problems = left; }
-        } catch { /* 다시 받기에 실패하면 첫 결과 + 주의 문구로 */ }
+
+      // 2) 코드 검사: 따라 할 수 있는지(quality) + 씹기 단계 안전(safety)
+      const inspect = (r) => ({
+        quality: checkRecipe(r, recipe),
+        safety: checkStage({ ...r, steps: r.steps.map((x) => x.text) }, stageNo),
+      });
+      let found = inspect(result.recipe);
+      const before = found.quality.length + found.safety.length;
+
+      // 3) AI 검수: 원래 레시피와 바꾼 레시피, 코드가 찾은 문제를 같이 주고 고친 레시피를 다시 받는다.
+      //    문제가 없어 보여도 한 번은 본다 (재료가 바뀌거나 순서가 이상한 건 코드로 다 못 잡아서).
+      let reviewed = false;
+      try {
+        const fixed = await convertWithGemini(env, buildReviewPrompt(food, stageNo, stage, extra, result.recipe, found), "medium");
+        const after = inspect(fixed.recipe);
+        if (after.quality.length + after.safety.length <= before) {
+          result = { ...fixed, changes: fixed.changes };
+          found = after;
+          reviewed = true;
+        }
+      } catch { /* 검수에 실패하면 첫 결과를 쓴다 */ }
+
+      // 4) 그래도 남은 안전 문제는 주의 문구로 알린다.
+      if (found.safety.length) {
+        result.recipe.cautions = [...found.safety.map((p) => p.fix), ...result.recipe.cautions];
       }
-      if (problems.length) {
-        result.recipe.cautions = [...problems.map((p) => p.fix), ...result.recipe.cautions];
-      }
+      // 5) 남은 g·mL는 집 계량(밥숟가락·종이컵·개)으로
+      result.recipe.ingredients = result.recipe.ingredients.map((i) => ({ ...i, amount: household(i.name, i.amount) }));
       const out = {
         ...result.recipe,
-        safety: { retried: safetyRetried, remaining: problems.length },
+        check: { reviewed, changes: result.changes || [], qualityLeft: found.quality, safetyLeft: found.safety.length },
         stage: Number(body.stage),
         stageLabel: stage.label,
         model: result.model,
@@ -123,10 +139,9 @@ function healthLines(profile, today) {
   return lines;
 }
 
-async function convertWithGemini(env, food, stageNo, stage, extra = {}) {
+async function convertWithGemini(env, prompt, thinking = "low") {
   // 첫 모델이 바쁘면(503·429) 잠깐 쉬고 다시, 그래도 안 되면 예비 모델로 바꾼다.
   const models = [env.GEMINI_MODEL || "gemini-3.5-flash-lite", env.GEMINI_BACKUP_MODEL || "gemini-3.8-flash"];
-  const prompt = buildPrompt(food, stageNo, stage, extra);
 
   let res;
   let usedModel = "";
@@ -143,9 +158,9 @@ async function convertWithGemini(env, food, stageNo, stage, extra = {}) {
               contents: [{ role: "user", parts: [{ text: prompt }] }],
               generationConfig: {
                 responseMimeType: "application/json",
-                temperature: 0.4,
-                // 레시피 변환은 깊은 추론이 필요 없어서, 생각 단계를 줄여 응답 시간을 줄인다.
-                thinkingConfig: { thinkingLevel: "low" },
+                temperature: 0.3,
+                // 바꾸기는 빠르게(low), 검수는 꼼꼼하게(medium) 생각하게 한다.
+                thinkingConfig: { thinkingLevel: thinking },
               },
             }),
             signal: AbortSignal.timeout(TIMEOUT_MS),
@@ -178,20 +193,49 @@ async function convertWithGemini(env, food, stageNo, stage, extra = {}) {
   } catch {
     throw new FormatError("Gemini 답이 JSON 형식이 아니에요.");
   }
-  return { recipe: cleanRecipe(raw), model: usedModel };
+  return { recipe: cleanRecipe(raw), model: usedModel, changes: Array.isArray(raw.changes) ? raw.changes.filter((c) => typeof c === "string").slice(0, 8) : [] };
 }
 
 class FormatError extends Error {}
 
+// 조리 단계 하나: { text, action, heat, minutes, uses[] }. 빠진 칸은 글에서 찾아 채운다.
+const ACTION_WORDS = [
+  ["갈기", /믹서|블렌더|갈아|갈고/], ["다지기", /다져|다지|다진/], ["으깨기", /으깨|으깬|체에\s*내려/], ["불리기", /불려|불리|불린/],
+  ["데치기", /데쳐|데치/], ["찌기", /쪄|찌기|찜기|찌고/], ["볶기", /볶아|볶고|볶/], ["굽기", /구워|굽/], ["졸이기", /졸여|조려|졸이/],
+  ["끓이기", /끓여|끓이|끓으|삶아|삶/], ["썰기", /썰어|썰고|썬/], ["씻기", /씻어|씻고|헹궈/], ["거르기", /걸러|거르|체에/],
+  ["굳히기", /굳혀|굳히/], ["식히기", /식혀|식히/], ["간하기", /간을|간해|간하/], ["섞기", /섞어|섞고|버무려|풀어/], ["담기", /담아|담고|올려|곁들/],
+];
+export function cleanStep(x) {
+  const str = (v) => (typeof v === "string" ? v.trim() : "");
+  const text = typeof x === "string" ? x.trim() : str(x?.text);
+  let action = str(x?.action);
+  if (!ACTIONS.includes(action)) {
+    // 글에서 마지막에 나오는 동작이 그 단계의 주된 일 ("볶은 뒤 물을 넣고 갈아요" → 갈기)
+    let best = ["섞기", -1];
+    for (const [name, re] of ACTION_WORDS) {
+      const g = new RegExp(re.source, "g");
+      let m;
+      while ((m = g.exec(text))) if (m.index > best[1]) best = [name, m.index];
+    }
+    action = best[0];
+  }
+  let heat = str(x?.heat).replace(/\s/g, "").replace("센","센").replace(/^강불$/, "센불");
+  if (!HEATS.includes(heat)) heat = (text.replace(/\s/g, "").match(/센불|강불|중약불|중불|약불/) || [""])[0].replace("강불", "센불");
+  let minutes = Number(x?.minutes);
+  if (!(minutes > 0 && minutes <= 120)) minutes = Number((text.match(/(\d+)\s*분/) || [])[1]) || null;
+  const uses = (Array.isArray(x?.uses) ? x.uses : []).map(str).filter(Boolean).slice(0, 8);
+  return { text, action, heat: HEAT_ACTIONS.has(action) || heat ? heat : "", minutes, uses };
+}
+
 // AI 답을 화면에 그대로 쓰기 전에 형식을 검사하고 다듬는다. (#2)
-function cleanRecipe(r) {
+export function cleanRecipe(r) {
   const str = (v) => (typeof v === "string" ? v.trim() : "");
   const EMPTY = /^\(?\s*(없음|없다|해당 ?없음|-|n\/a)\s*\)?$/i;
   const ingredients = (Array.isArray(r.ingredients) ? r.ingredients : [])
     .map((i) => ({ name: str(i?.name), amount: str(i?.amount), prep: str(i?.prep) }))
     .map((i) => ({ ...i, prep: EMPTY.test(i.prep) ? "" : i.prep }))
     .filter((i) => i.name);
-  const steps = (Array.isArray(r.steps) ? r.steps : []).map(str).filter(Boolean);
+  const steps = (Array.isArray(r.steps) ? r.steps : []).map(cleanStep).filter((x) => x.text);
   const cautions = (Array.isArray(r.cautions) ? r.cautions : []).map(str).filter(Boolean);
 
   // 재료 이름 칸에 손질법 문장이 들어온 경우(예: "얇게 썰기")
@@ -201,7 +245,7 @@ function cleanRecipe(r) {
     throw new FormatError("레시피 형식이 맞지 않아요.");
   }
   // "넣어셔", "익혀셔요"처럼 잘못된 말끝 (#6)
-  if ([...steps, ...cautions, str(r.summary)].some((t) => (/[^드]셔요?(?=[\s.!,]|$)/.test(t) || /[어아여]용[.!]?$/.test(t)) || /오타|맞춤법/.test(t))) {
+  if ([...steps.map((x) => x.text), ...cautions, str(r.summary)].some((t) => (/[^드]셔요?(?=[\s.!,]|$)/.test(t) || /[어아여]용[.!]?$/.test(t)) || /오타|맞춤법/.test(t))) {
     throw new FormatError("문장 끝 말투가 어색해요.");
   }
   if (ingredients.some((i) => looksLikePrep(i.name))) {
@@ -210,52 +254,111 @@ function cleanRecipe(r) {
   return { title: str(r.title), summary: str(r.summary), ingredients, steps, cautions };
 }
 
+// 원래 레시피 정리: "2의 검은깨"처럼 단계 번호로 가리키는 말을 떼고, 옛날식 손질(돌 고르기)을 표시한다.
+function originalText(recipe) {
+  const steps = recipe.steps.map((t, i) => {
+    const x = t.replace(/^\d+\.\s*/, "").replace(/\s*\n\s*/g, " ").replace(/\b\d+\s*의\s*/g, "").replace(/\d+번\s*/g, "");
+    return `${i + 1}) ${x}`;
+  });
+  return `재료: ${recipe.ingredientsText.replace(/\n/g, " / ")}\n만드는 법: ${steps.join(" ")}`;
+}
+
+const COMMON_RULES = `[지켜야 할 것]
+- 어르신이 읽기 쉬운 짧은 문장으로 써. 전문 용어는 쓰지 마. 모든 문장은 "~해요" 말투로 ("넣어요", "볶아요"). "넣어셔"처럼 쓰지 마.
+- 조리 단계는 3~8개. 한 단계에는 한 가지 일만.
+- 재료 목록에 있는 재료만 과정에 써. 재료를 다른 재료로 바꿔 쓰지 마 (깨를 쌀로, 두부를 달걀로 등 절대 금지).
+- 재료 목록의 모든 재료는 과정 어딘가에서 써야 해.
+- 단계 번호로 재료를 가리키지 마 ("2의 깨" ✕ → "볶아서 간 검은깨" ○).
+- 원래 레시피에 없는 재료는 넣지 마. 단, 물·전분·찹쌀가루·점도증진제·응고제는 이 단계에 필요하면 넣어도 돼.
+- 요즘은 깨·곡물을 씻어서 팔기 때문에 "돌 고르기", "돌멩이 거르기" 같은 옛날식 손질은 빼. 대신 시판 볶은 깨처럼 바로 쓸 수 있는 재료로 써.
+- 김치·깍두기·젓갈처럼 사 두는 반찬은 새로 담그지 말고 손질만 해.
+- 전분·찹쌀풀은 걸쭉하게만 해. 모양을 굳힐 때는 반드시 응고제를 쓰고, 응고제가 없으면 "굳힌다"고 쓰지 마. "무"(채소)와 "무스"를 헷갈리지 마.
+- 의학적 조언은 하지 마.
+
+[양 쓰는 법 — 저울 없이 따라 할 수 있게]
+- 재료 amount는 집에서 재는 단위로: 밥숟가락, 찻숟가락, 종이컵(180mL), 개, 모, 줌, 꼬집, 쪽, 대, 손바닥 크기. 무게(g)는 괄호에 같이 적어도 돼. 예: "두부 1/2모 (150g)", "물 1/2종이컵 (90mL)", "소금 1꼬집".
+- "조금, 약간, 적당량, 적당히"는 쓰지 마.
+- 물·육수·양념을 여러 단계에서 나눠 쓰면, 그 단계 글에 그 단계에서 쓸 양을 적어. 예: "물 1/4종이컵을 넣고 믹서로 1분 갈아요."
+
+[불과 시간 — 끓이기·데치기·찌기·볶기·굽기·졸이기 단계는 꼭]
+- 글에 불 세기(센불·중불·약불)와 시간(○분)을 적고, 다 된 모습도 알려 줘. 예: "중불에서 5분 끓여요. 쌀알이 퍼져 걸쭉해지면 다 된 거예요."
+- 같은 내용을 heat("센불"|"중불"|"중약불"|"약불")와 minutes(숫자)에도 적어.
+
+[재료 칸 쓰는 법]
+- name에는 재료 이름만 (예: "돼지고기"). 손질할 게 없으면 prep은 "".
+
+[답 형식] 아래 JSON만 답해.
+{
+  "title": "바꾼 메뉴 이름",
+  "summary": "원래 음식에서 무엇을 어떻게 바꿨는지 한두 문장",
+  "ingredients": [{ "name": "재료", "amount": "집 계량 (g)", "prep": "손질법" }],
+  "steps": [{
+    "text": "조리 순서 문장",
+    "action": "${ACTIONS.join("|")} 중 하나",
+    "heat": "센불|중불|중약불|약불|''(불을 안 쓰면)",
+    "minutes": 숫자 또는 null,
+    "uses": ["이 단계에서 쓰는 재료 이름 (재료 목록의 name 그대로)"]
+  }],
+  "cautions": ["주의할 점"]__CHANGES__
+}`;
+
+function stageBlock(stageNo, stage) {
+  const rules = stage.rules.map((r) => `- ${r}`).join("\n");
+  return `[${stageNo}단계 기준: ${stage.label}]
+${stage.shape}
+${rules}
+피할 재료/형태: ${stage.avoid.join(", ")}
+- 설명과 주의할 점에는 이 단계 표현만 써. 다른 단계의 말(약한 이, 잇몸, 혀)을 섞지 마.`;
+}
+
 function buildPrompt(food, stageNo, stage, extra = {}) {
-  const rules = stage.rules.length ? stage.rules.map((r) => `- ${r}`).join("\n") : "- (규칙 정리 중)";
-  const avoid = stage.avoid.length ? stage.avoid.join(", ") : "(정리 중)";
   return `너는 씹기가 불편한 어르신을 위한 요리 도우미야.
 아래 음식을 1인분 레시피로, "${stageNo}단계: ${stage.label}"에 맞게 바꿔 줘.
 
 음식: ${food}
 ${extra.recipe ? `
 [원래 레시피 — 식품의약품안전처 레시피 DB. 이 재료와 순서를 바탕으로 바꿔 줘]
-재료: ${extra.recipe.ingredientsText.replace(/\n/g, " / ")}
-만드는 법: ${extra.recipe.steps.map((t, i) => `${i + 1}) ${t.replace(/^\d+\.\s*/, "").replace(/\s*\n\s*/g, " ")}`).join(" ")}
-` : ""}${extra.fixes && extra.fixes.length ? `
-[지난번 답에서 꼭 고칠 점 — 이번에는 반드시 지켜]
-${extra.fixes.map((f) => `- ${f}`).join("\n")}
+${originalText(extra.recipe)}
 ` : ""}${extra.health && extra.health.length ? `
 [몸 상태에 맞춘 조리]
 ${extra.health.map((h) => `- ${h}`).join("\n")}
 ` : ""}
-[단계 기준]
-${stage.shape}
-${rules}
-피할 재료/형태: ${avoid}
+${stageBlock(stageNo, stage)}
 
-[지켜야 할 것]
-- 이 단계 기준에서 벗어나는 조리법은 쓰지 마.
-- 어르신이 읽기 쉬운 짧은 문장으로 써. 전문 용어는 쓰지 마.
-- 모든 문장은 "~해요" 말투로 통일하고, 맞춤법과 띄어쓰기를 정확히 지켜. 예: "넣어요", "볶아요", "썰어요", "익혀요". "넣어셔", "익혀셔요"처럼 쓰지 마.
-- 조리 단계는 7개 이하로.
-- 설명(summary)과 주의할 점에는 지금 단계에 맞는 표현만 써. 다른 단계의 말(약한 이, 잇몸, 혀)을 섞지 마.
-- 김치·깍두기·장아찌·젓갈처럼 보통 사 두거나 담가 둔 반찬은 새로 담그지 말고, 이미 있는 것을 손질하는 방법으로 바꿔.
-- 전분·찹쌀풀은 걸쭉하게만 할 뿐 모양을 굳히지 못해. 무스처럼 모양을 굳힐 때는 반드시 응고제를 쓰고, 응고제가 없으면 "굳힌다"고 쓰지 마.
-- 재료 이름 "무"(채소)와 요리 형태 "무스"를 헷갈리지 마.
-- 삼킴(연하) 문제나 질병에 대한 의학적 조언은 하지 마.
+${COMMON_RULES.replace("__CHANGES__", "")}`;
+}
 
-[재료 칸 쓰는 법]
-- name에는 재료 이름만 써 (예: "돼지고기"). 써는 법이나 조리법은 쓰지 마.
-- 손질할 게 없으면 prep은 빈 문자열 ""로 둬. "없음"이라고 쓰지 마.
+// 검수: 원래 레시피 + 바꾼 레시피 + 코드가 찾은 문제 → 고친 레시피 전체
+function buildReviewPrompt(food, stageNo, stage, extra, draft, found) {
+  const problems = [...found.quality, ...found.safety.map((p) => p.why)];
+  return `너는 어르신 요리 레시피 검수자야. 아래 "바꾼 레시피"를 어르신이 처음부터 끝까지 그대로 따라 한다고 생각하고 꼼꼼히 확인한 뒤, 고친 레시피 전체를 다시 써 줘.
 
-[답 형식] 아래 JSON만 답해.
-{
-  "title": "바꾼 메뉴 이름",
-  "summary": "원래 음식에서 무엇을 어떻게 바꿨는지 한두 문장",
-  "ingredients": [{ "name": "재료", "amount": "양", "prep": "손질법" }],
-  "steps": ["조리 순서 문장"],
-  "cautions": ["주의할 점"]
-}`;
+음식: ${food}
+${extra.recipe ? `
+[원래 레시피 — 식품의약품안전처]
+${originalText(extra.recipe)}
+` : ""}${extra.health && extra.health.length ? `
+[몸 상태에 맞춘 조리]
+${extra.health.map((h) => `- ${h}`).join("\n")}
+` : ""}
+${stageBlock(stageNo, stage)}
+
+[바꾼 레시피]
+${JSON.stringify(draft)}
+
+[코드 검사가 찾은 문제 — 반드시 고쳐]
+${problems.length ? problems.map((p) => `- ${p}`).join("\n") : "- (없음. 그래도 아래 확인 목록은 직접 확인해)"}
+
+[직접 확인할 것]
+1. 재료 목록과 과정이 정확히 맞는지. 과정 중간에 목록에 없는 재료가 튀어나오거나, 재료가 다른 재료로 바뀌지 않았는지 (예: 깨가 쌀로).
+2. 원래 레시피의 재료와 순서를 지켰는지. 원래 레시피의 실수나 옛날식 손질(돌 고르기, 단계 번호 가리키기)은 고쳐.
+3. 모든 양이 밥숟가락·종이컵·개·모처럼 저울 없이 잴 수 있는지. 물을 나눠 쓰면 단계마다 양이 있는지.
+4. 불을 쓰는 단계마다 불 세기, 시간, 다 된 모습이 있는지.
+5. ${stageNo}단계 기준(크기·부드러움·걸쭉함)을 지키는지.
+6. 순서가 자연스러운지 (손질 → 익히기 → 마무리), 한 단계에 일이 너무 많지 않은지.
+
+${COMMON_RULES.replace("__CHANGES__", `,
+  "changes": ["무엇을 고쳤는지 짧게 (고친 게 없으면 빈 배열)"]`)}`;
 }
 
 function json(obj, status = 200) {

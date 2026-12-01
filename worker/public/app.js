@@ -52,6 +52,7 @@ const state = {
 
 // ---------- 공통 ----------
 function show(name) {
+  if (name !== "wait") clearInterval(waitTimer);
   document.querySelectorAll("[data-screen]").forEach((s) => (s.hidden = s.dataset.screen !== name));
   window.scrollTo(0, 0);
   if (name !== "cook") stopSpeaking();
@@ -258,8 +259,12 @@ function startListening(mode, append = false) {
   };
   recog.onend = () => {
     $("#listen-visual").classList.remove("on");
-    if (finalText.trim()) previewWords(mode, append ? `${state.words.join(" ")} ${finalText.trim()}` : finalText.trim(), append);
-    else if (!$("#confirm-quote").textContent) $("#confirm-title").textContent = "잘 못 들었어요. 다시 말씀해 주세요";
+    if (!finalText.trim()) {
+      if (!$("#confirm-quote").textContent) $("#confirm-title").textContent = "잘 못 들었어요. 다시 말씀해 주세요";
+      return;
+    }
+    if (append) addWords(finalText.trim());
+    else previewWords(mode, finalText.trim());
   };
   recog.start();
 }
@@ -270,8 +275,26 @@ $("#confirm-add-form").addEventListener("submit", (e) => {
   const t = $("#confirm-add-input").value.trim();
   if (!t) return;
   $("#confirm-add-input").value = "";
-  previewWords("ingredients", `${state.words.join(" ")} ${t}`, true);
+  addWords(t);
 });
+
+// 이어 말하기: "고추" → 두부, 고추 / "고추 빼 줘" → 고추를 뺀다
+function addWords(said) {
+  if (/빼|지워|없애|말고/.test(said)) {
+    const drop = state.words.filter((w) => said.replace(/\s/g, "").includes(w));
+    if (drop.length) {
+      state.words = state.words.filter((w) => !drop.includes(w));
+      state.items = null;
+      state.text = state.words.join(" ");
+      $("#confirm-title").textContent = "재료를 뺐어요";
+      $("#confirm-quote").textContent = `－ ${drop.join(", ")}`;
+      renderWordChips();
+      return;
+    }
+  }
+  const clean = said.replace(/(추가해\s*줘|추가해|추가|더\s*넣어\s*줘|넣어\s*줘|넣어|도\s*있어|도)(?=\s|$)/g, " ");
+  previewWords("ingredients", `${state.words.join(" ")} ${clean}`, true);
+}
 
 // 말한 내용을 확인받는다. 재료는 서버가 알아들은 재료를 그림과 함께 보여 준다.
 async function previewWords(mode, text, added = false) {
@@ -334,39 +357,12 @@ function bars(p) {
   return el("div", { class: "bars", role: "img", "aria-label": `한 끼 기준 열량 ${p.kcal}%, 단백질 ${p.protein}%, 나트륨 ${p.sodium}%` },
     ...row("열량", p.kcal), ...row("단백질", p.protein), ...row("나트륨", p.sodium));
 }
-// 재료 칩: 누르거나 마우스를 올리면 1인분 양을 말풍선으로 보여 준다
+// 재료 칩: 그림 + 이름 + 1인분 양을 바로 보여 준다 (누르지 않아도 보이게)
 function miniIngs(names, amounts = {}, need = false) {
-  return el("div", { class: "mini-ings" }, ...names.map((n) => {
-    const amt = amounts[n];
-    if (!amt) return el("span", { class: "mini" + (need ? " need" : "") }, img(ingIcon(n)), n);
-    return el("button", { type: "button", class: "mini has-amt" + (need ? " need" : ""), "data-amt": `1인분 ${amt}`,
-      "aria-label": `${n}, 1인분 ${amt}`, "aria-expanded": "false",
-      onmouseenter: (e) => placeBubble(e.currentTarget),
-      onfocus: (e) => placeBubble(e.currentTarget),
-      onclick: (e) => toggleBubble(e.currentTarget) }, img(ingIcon(n)), n);
-  }));
+  return el("div", { class: "mini-ings" }, ...names.map((n) =>
+    el("span", { class: "mini" + (need ? " need" : "") }, img(ingIcon(n)),
+      el("span", { class: "mini-txt" }, el("b", {}, n), amounts[n] ? el("small", {}, amounts[n]) : null))));
 }
-function placeBubble(btn) {
-  // 화면 오른쪽에 있는 칩은 말풍선을 오른쪽에 맞춰 화면 밖으로 안 나가게
-  btn.classList.toggle("right", btn.getBoundingClientRect().left > window.innerWidth / 2);
-}
-function toggleBubble(btn) {
-  const open = !btn.classList.contains("open");
-  closeBubbles();
-  if (open) {
-    placeBubble(btn);
-    btn.classList.add("open");
-    btn.setAttribute("aria-expanded", "true");
-  }
-}
-function closeBubbles() {
-  document.querySelectorAll(".mini.open").forEach((b) => {
-    b.classList.remove("open");
-    b.setAttribute("aria-expanded", "false");
-  });
-}
-document.addEventListener("click", (e) => { if (!e.target.closest(".mini.has-amt")) closeBubbles(); });
-document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeBubbles(); });
 
 function renderPick() {
   $("#pick-sub").textContent = state.mode === "ingredients"
@@ -384,7 +380,7 @@ function renderPick() {
         it.matched.length
           ? el("div", { class: "ing-row" }, el("span", {}, "집에 있어요"), miniIngs(it.matched, it.amounts))
           : el("div", { class: "ing-row" }, el("span", {}, "주재료"), miniIngs(it.mainIngredients, it.amounts)),
-        it.missing.length ? el("div", { class: "ing-row" }, el("span", {}, "더 필요해요"), miniIngs(it.missing, it.amounts, true)) : null,
+        it.missing.length ? el("div", { class: "ing-row" }, el("span", {}, "장 볼 재료"), miniIngs(it.missing, it.amounts, true)) : null,
         el("div", { class: "stats", "aria-label": "한 끼 기준 영양" },
           it.nutrition?.kcal != null ? el("span", { class: "stat" }, `🔥 ${Math.round(it.nutrition.kcal)}kcal`) : null,
           mp.protein != null ? el("span", { class: "stat" }, `단백질 한 끼 ${mp.protein}%`) : null,
@@ -409,7 +405,12 @@ function renderPick() {
 async function convert({ recipeId, food, name, icon }) {
   state.lastAction = () => convert({ recipeId, food, name, icon });
   const st = STAGES.find((s) => s.no === state.profile.stage);
-  openWait(`${name}를 ${st.short.replace(" 단계", "")}용으로 바꾸고 있어요`);
+  openWait(`${name}를 ${st.short.replace(" 단계", "")}용으로 바꾸고 있어요`, [
+    "재료와 양을 맞추고 있어요",
+    "불 세기와 시간을 확인하고 있어요",
+    "한 번 더 꼼꼼히 살펴보고 있어요",
+    "거의 다 됐어요",
+  ]);
   try {
     const r = await api("/api/convert", { recipeId, food, stage: state.profile.stage, profile: profileForApi(), today: todayForApi() }, true);
     state.recipe = { ...r, icon: icon || dishIcon(r.title) };
@@ -452,34 +453,55 @@ $("#prep-start").addEventListener("click", () => { state.step = 0; openCook(); }
 
 // ---------- 6. 요리 모드 ----------
 let wakeLock = null;
-let timer = null;
 
 async function openCook() {
   show("cook");
+  unlockAudio();
   try { wakeLock = await navigator.wakeLock?.request("screen"); } catch { /* 지원하지 않으면 넘어간다 */ }
   renderStep();
 }
+// 단계: { text, action, heat, minutes, uses } (예전 저장 결과처럼 글만 있으면 글에서 찾는다)
+function stepOf(i) {
+  const s = state.recipe.steps[i];
+  if (typeof s !== "string") return s;
+  return { text: s, action: "", heat: "", minutes: Number((s.match(/(\d+)\s*분/) || [])[1]) || null, uses: [] };
+}
+const ACTION_LABEL = { 씻기: "씻어요", 불리기: "불려요", 썰기: "썰어요", 다지기: "다져요", 으깨기: "으깨요", 갈기: "갈아요", 섞기: "섞어요",
+  끓이기: "끓여요", 데치기: "데쳐요", 찌기: "쪄요", 볶기: "볶아요", 굽기: "구워요", 졸이기: "졸여요", 식히기: "식혀요", 굳히기: "굳혀요",
+  거르기: "걸러요", 간하기: "간해요", 담기: "담아요" };
+
 function renderStep() {
   const steps = state.recipe.steps;
   const i = state.step;
+  const st = stepOf(i);
   $("#cook-title").textContent = state.recipe.title;
   $("#cook-now").textContent = i + 1;
   $("#cook-total").textContent = `/ ${steps.length}단계`;
   $("#cook-progress").replaceChildren(...steps.map((_, k) => el("span", { class: k <= i ? "done" : "" })));
-  $("#cook-step").textContent = steps[i];
+  $("#cook-art").replaceChildren(img(st.action ? `act_${st.action}` : "mascot_happy"));
+  $("#cook-action").textContent = st.action ? ACTION_LABEL[st.action] || st.action : `${i + 1}단계`;
+  $("#cook-heat").hidden = !st.heat;
+  if (st.heat) $("#cook-heat").replaceChildren(img(`heat_${st.heat}`), st.heat.replace("불", " 불"));
+  $("#cook-time").hidden = !st.minutes;
+  if (st.minutes) $("#cook-time").textContent = `⏱ ${st.minutes}분`;
+  $("#cook-step").textContent = st.text;
+  // 이 단계에서 쓰는 재료와 양
+  const ings = state.recipe.ingredients;
+  const used = (st.uses.length ? st.uses : ings.map((x) => x.name).filter((n) => st.text.replace(/\s/g, "").includes(n.replace(/\s/g, ""))))
+    .map((u) => ings.find((x) => x.name.replace(/\s/g, "") === u.replace(/\s/g, "")) || ings.find((x) => x.name.includes(u) || u.includes(x.name)) || { name: u, amount: "" });
+  $("#cook-uses-wrap").hidden = used.length === 0;
+  $("#cook-uses").replaceChildren(...used.map((x) =>
+    el("span", { class: "mini" }, img(ingIcon(x.name)), el("span", { class: "mini-txt" }, el("b", {}, x.name), x.amount ? el("small", {}, x.amount) : null))));
   $("#cook-prev").disabled = i === 0;
   $("#cook-next").textContent = i === steps.length - 1 ? "다 했어요" : "다음";
   $("#cook-voice").textContent = state.voice ? "읽어 주는 중 · 끄기" : "읽어 주기 켜기";
-  clearTimer();
-  const m = steps[i].match(/(\d+)\s*분/);
-  $("#cook-timer").hidden = !m;
-  if (m) $("#cook-timer").textContent = `${m[1]}분 타이머 켜기`;
-  if (state.voice) speak(steps[i]);
+  setupTimer(st.minutes);
+  if (state.voice) speak(st.text);
 }
 $("#cook-prev").addEventListener("click", () => { if (state.step > 0) { state.step--; renderStep(); } });
 $("#cook-next").addEventListener("click", () => {
   if (state.step < state.recipe.steps.length - 1) { state.step++; renderStep(); }
-  else { speak("다 됐어요. 포크로 눌러서 잘 으깨지는지 확인하고 드세요."); closeCook(); renderPrep(); }
+  else openDone();
 });
 $("#cook-voice").addEventListener("click", () => {
   state.voice = !state.voice;
@@ -487,29 +509,51 @@ $("#cook-voice").addEventListener("click", () => {
   renderStep();
 });
 $("#cook-stop").addEventListener("click", () => { closeCook(); show("prep"); });
-$("#cook-timer").addEventListener("click", () => {
-  const m = state.recipe.steps[state.step].match(/(\d+)\s*분/);
-  if (!m) return;
-  if (timer) { clearTimer(); $("#cook-timer").textContent = `${m[1]}분 타이머 켜기`; return; }
-  let left = Number(m[1]) * 60;
-  const btn = $("#cook-timer");
-  btn.classList.add("running");
-  const tick = () => {
-    btn.textContent = `${Math.floor(left / 60)}분 ${String(left % 60).padStart(2, "0")}초 남았어요 · 끄기`;
-    if (left-- <= 0) {
-      clearTimer();
-      btn.textContent = "시간이 다 됐어요";
-      speak("시간이 다 됐어요.");
-      navigator.vibrate?.([400, 200, 400]);
-    }
-  };
-  tick();
-  timer = setInterval(tick, 1000);
+
+// ---------- 타이머: 시작 · 멈춤 · 계속 · +1분 · 처음부터 ----------
+const tm = { total: 0, left: 0, id: null, done: false };
+const fmt = (sec) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
+function setupTimer(minutes) {
+  clearTimer();
+  $("#cook-timer").hidden = !minutes;
+  if (!minutes) return;
+  tm.total = tm.left = minutes * 60;
+  tm.done = false;
+  drawTimer();
+}
+function drawTimer() {
+  $("#timer-left").textContent = fmt(Math.max(0, tm.left));
+  const running = !!tm.id;
+  $("#timer-state").textContent = tm.done ? "시간이 다 됐어요" : running ? "돌아가는 중" : tm.left < tm.total ? "멈춤" : `${Math.round(tm.total / 60)}분 타이머`;
+  $("#timer-main").textContent = tm.done ? "알림 끄기" : running ? "멈춤" : tm.left < tm.total ? "계속" : "시작";
+  $("#cook-timer").classList.toggle("running", running);
+  $("#cook-timer").classList.toggle("finished", tm.done);
+}
+function tick() {
+  tm.left--;
+  if (tm.left <= 0) {
+    clearInterval(tm.id);
+    tm.id = null;
+    tm.left = 0;
+    tm.done = true;
+    chime("timer");
+    speak("시간이 다 됐어요.");
+    navigator.vibrate?.([200, 120, 200]);
+  }
+  drawTimer();
+}
+$("#timer-main").addEventListener("click", () => {
+  unlockAudio();
+  if (tm.done) { tm.done = false; tm.left = tm.total; drawTimer(); return; }
+  if (tm.id) { clearInterval(tm.id); tm.id = null; }
+  else tm.id = setInterval(tick, 1000);
+  drawTimer();
 });
+$("#timer-plus").addEventListener("click", () => { tm.left += 60; tm.total = Math.max(tm.total, tm.left); tm.done = false; drawTimer(); });
+$("#timer-reset").addEventListener("click", () => { clearTimer(); tm.left = tm.total; tm.done = false; drawTimer(); });
 function clearTimer() {
-  if (timer) clearInterval(timer);
-  timer = null;
-  $("#cook-timer").classList.remove("running");
+  if (tm.id) clearInterval(tm.id);
+  tm.id = null;
 }
 function closeCook() {
   clearTimer();
@@ -517,6 +561,51 @@ function closeCook() {
   wakeLock?.release?.().catch(() => {});
   wakeLock = null;
 }
+
+// ---------- 부드러운 알림음 (Web Audio로 직접 만든 '띵동') ----------
+let audio = null;
+function unlockAudio() {
+  try {
+    audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+    if (audio.state === "suspended") audio.resume();
+  } catch { audio = null; }
+}
+function chime(kind) {
+  unlockAudio();
+  if (!audio) return;
+  // 타이머: 도-미-솔 두 번, 완성: 도-미-솔-높은 도 한 번. 사인파에 천천히 줄어드는 소리로 귀가 편하게.
+  const notes = kind === "done" ? [523.25, 659.25, 783.99, 1046.5] : [523.25, 659.25, 783.99, 0, 523.25, 659.25, 783.99];
+  const t0 = audio.currentTime + 0.05;
+  notes.forEach((f, k) => {
+    if (!f) return;
+    const t = t0 + k * 0.32;
+    const o = audio.createOscillator();
+    const g = audio.createGain();
+    o.type = "sine";
+    o.frequency.value = f;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.18, t + 0.03);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 1.1);
+    o.connect(g).connect(audio.destination);
+    o.start(t);
+    o.stop(t + 1.2);
+  });
+}
+document.addEventListener("pointerdown", unlockAudio, { once: true });
+
+// ---------- 6b. 완성 ----------
+function openDone() {
+  closeCook();
+  $("#done-name").textContent = state.recipe.title;
+  const colors = ["#E07A3F", "#F6C445", "#86C57A", "#7FB8F2", "#F7A9A0", "#B48FE0"];
+  $("#confetti").replaceChildren(...Array.from({ length: 46 }, (_, k) =>
+    el("i", { style: `left:${Math.random() * 100}%;background:${colors[k % colors.length]};animation-delay:${(Math.random() * 0.9).toFixed(2)}s;animation-duration:${(2.4 + Math.random() * 1.6).toFixed(2)}s;transform:rotate(${Math.round(Math.random() * 360)}deg);${k % 3 ? "" : "border-radius:50%;"}` })));
+  show("done");
+  chime("done");
+  speak(`다 만들었어요! ${state.recipe.title}, 맛있게 드세요.`);
+}
+$("#done-again").addEventListener("click", () => { state.step = 0; openCook(); });
+$("#done-other").addEventListener("click", () => { if (state.items && state.items.length) renderPick(); else openHome(); });
 
 // ---------- 읽어 주기 ----------
 function speak(text) {
@@ -532,8 +621,13 @@ function stopSpeaking() {
 }
 
 // ---------- 기다림 · 오류 ----------
-function openWait(title) {
+let waitTimer = null;
+function openWait(title, steps = []) {
   $("#wait-title").textContent = title;
+  // 오래 걸리는 변환은 지금 무엇을 하는지 차례로 알려 준다
+  clearInterval(waitTimer);
+  let k = 0;
+  if (steps.length) waitTimer = setInterval(() => { if (k < steps.length) $("#wait-title").textContent = steps[k++]; else clearInterval(waitTimer); }, 4500);
   $("#wait-tip").textContent = TIPS[Math.floor(Math.random() * TIPS.length)];
   show("wait");
 }

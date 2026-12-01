@@ -136,7 +136,8 @@
           <p class="fine center">틀린 재료는 ✕를 눌러 빼 주세요</p>
         </div>
         <div class="add-box" id="confirm-add" hidden>
-          <button type="button" class="btn outline add-say" id="confirm-add-say"><span class="plus">＋</span> 재료 더 말하기</button>
+          <button type="button" class="btn outline add-say" id="confirm-add-say"><span class="mic-mini" aria-hidden="true"></span> 재료 더 말하기</button>
+          <p class="fine center">“고추”처럼 더 넣을 재료만 말하면 목록에 더해져요. “고추 빼 줘”라고 하면 빠져요.</p>
           <form class="search add-form" id="confirm-add-form">
             <label class="sr" for="confirm-add-input">글자로 재료 추가</label>
             <input id="confirm-add-input" type="text" autocomplete="off" placeholder="글자로 추가 (예: 당근)" />
@@ -152,7 +153,7 @@
         <button class="back" data-go="home">다시 말하기</button>
         <h1 class="title">이 중에서<br />골라 주세요</h1>
         <p class="sub" id="pick-sub"></p>
-        <p class="hint" id="pick-hint">재료 그림을 누르면 1인분 양이 보여요</p>
+        <p class="hint" id="pick-hint">재료 옆 숫자는 1인분 양이에요</p>
         <div id="pick-list"></div>
         <p class="fine" id="pick-note"></p>
       </section>
@@ -198,8 +199,27 @@
         <p class="step-count"><b id="cook-now">1</b><span id="cook-total">/ 7단계</span></p>
         <div class="progress" id="cook-progress"></div>
         <div class="step-card">
+          <div class="step-head">
+            <div class="art-box butter step-art"><div class="art" id="cook-art"></div></div>
+            <div class="step-tags">
+              <span class="tag-big" id="cook-action"></span>
+              <span class="heat" id="cook-heat" hidden></span>
+              <span class="time" id="cook-time" hidden></span>
+            </div>
+          </div>
           <p class="step-text" id="cook-step"></p>
-          <button class="timer-btn" id="cook-timer" hidden></button>
+          <div class="step-uses" id="cook-uses-wrap" hidden>
+            <b>이 단계에서 쓰는 재료</b>
+            <div class="mini-ings" id="cook-uses"></div>
+          </div>
+        </div>
+        <div class="timer" id="cook-timer" hidden>
+          <div class="timer-face"><span id="timer-left">5:00</span><small id="timer-state">타이머</small></div>
+          <div class="timer-btns">
+            <button type="button" class="btn primary" id="timer-main">시작</button>
+            <button type="button" class="btn outline" id="timer-plus">+1분</button>
+            <button type="button" class="btn outline" id="timer-reset">처음부터</button>
+          </div>
         </div>
         <button class="voice-btn" id="cook-voice"></button>
         <div class="row two">
@@ -207,6 +227,23 @@
           <button class="btn primary big" id="cook-next">다음</button>
         </div>
         <p class="fine center">화면이 꺼지지 않게 해 둘게요</p>
+      </section>
+
+      <!-- 6b. 완성 -->
+      <section class="screen center-screen done" data-screen="done" hidden>
+        <div class="confetti" id="confetti" aria-hidden="true"></div>
+        <div class="done-art art-box peach">
+          <div class="art" data-mood="happy" data-size="big"></div>
+          <span class="hand bubble">짠!</span>
+        </div>
+        <h1 class="title center">다 만들었어요!</h1>
+        <p class="done-name" id="done-name"></p>
+        <p class="sub center">맛있게 드세요. 드시기 전에 숟가락으로 눌러 잘 으깨지는지 한 번 확인해 주세요.</p>
+        <button class="btn primary big" data-go="home" id="done-home">처음 화면으로</button>
+        <div class="row two even">
+          <button class="btn outline" id="done-again">다시 만들기</button>
+          <button class="btn outline" id="done-other">다른 메뉴 고르기</button>
+        </div>
       </section>
 
       <!-- 7a. 기다림 -->

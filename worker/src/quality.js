@@ -1,0 +1,101 @@
+// 바꾼 레시피 품질 검사 — "따라 할 수 있는 레시피인가"
+// safety.js가 씹기 단계(안전)를 본다면, 여기서는 재료와 과정이 맞는지, 양·불·시간이 분명한지를 본다.
+// 걸린 내용(why)은 AI 검수 단계에 "고칠 점"으로 넘긴다.
+import { RECIPES } from "./recipes.js";
+
+export const ACTIONS = ["씻기", "불리기", "썰기", "다지기", "으깨기", "갈기", "섞기", "끓이기", "데치기", "찌기", "볶기", "굽기", "졸이기", "식히기", "굳히기", "거르기", "간하기", "담기"];
+export const HEAT_ACTIONS = new Set(["끓이기", "데치기", "찌기", "볶기", "굽기", "졸이기"]);
+export const HEATS = ["센불", "중불", "중약불", "약불"];
+
+// 같은 재료를 다르게 부르는 말
+const SYN = { 계란: "달걀", 흑임자: "검은깨", 검정깨: "검은깨", 쇠고기: "소고기", 녹말: "전분", 녹말가루: "전분", 감자전분: "전분", 물전분: "전분", 전분물: "전분", 브로컬리: "브로콜리", 샐러리: "셀러리", 올리브오일: "올리브유", 후춧가루: "후추", 흰후추: "후추", 정종: "청주", 진간장: "간장" };
+const PREFIX = /^(다진|으깬|불린|삶은|데친|곱게간|간|채썬|썬|볶은|익힌|저염|국산|생)/;
+export function norm(s) {
+  const n = String(s).replace(/\s/g, "").replace(/\(.*?\)/g, "").replace(PREFIX, "");
+  return SYN[n] || n;
+}
+export function same(a, b) {
+  const x = norm(a);
+  const y = norm(b);
+  if (!x || !y) return false;
+  if (x === y) return true;
+  const [s, l] = x.length <= y.length ? [x, y] : [y, x];
+  return s.length >= 2 && l.includes(s);
+}
+
+// 원래 레시피에 없어도 되는 재료: 물, 걸쭉하게·굳히는 재료, 저염 양념 바꾸기 등
+const ALLOWED_NEW = /^(물|정수|생수|전분|찹쌀가루|쌀가루|점도증진제|응고제|젤라틴|판젤라틴|한천|우유|두유|소금|간장|국간장|참기름|들기름|육수|다시마물|멸치육수|식용유|레몬즙)$/;
+const GENERIC = new Set(["주재료", "육수", "소스", "양념", "양념장", "국물", "고명", "재료", "반죽", "토핑", "드레싱"]);
+
+// 레시피 데이터에서 재료 이름 사전을 만든다 (3번 이상 나온 2~6글자 이름)
+const LEXICON = (() => {
+  const count = {};
+  for (const r of RECIPES) for (const n of r.all) { const k = n.replace(/\s/g, ""); count[k] = (count[k] || 0) + 1; }
+  return Object.entries(count)
+    .filter(([k, v]) => v >= 3 && k.length >= 2 && k.length <= 6 && /^[가-힣]+$/.test(k) && !GENERIC.has(k))
+    .map(([k]) => k)
+    .sort((a, b) => b.length - a.length);
+})();
+
+const VAGUE = /조금|약간|적당량|적당히|적당한|알맞게|넉넉히|적당|소량/;
+const STEP_REF = /\d+\s*(의|번)(\s|[가-힣])/; // "2의 검은깨", "3번 재료"
+
+function textHas(text, name) {
+  const t = text.replace(/\s/g, "");
+  const n = norm(name);
+  if (t.includes(n)) return true;
+  // "검은깨" → 글에 "깨"만 있어도 같은 재료로 본다 (끝 글자)
+  const tail = n.slice(-1);
+  return n.length >= 2 && new RegExp(`${tail}(을|를|이|가|은|는|와|과|에|도|의|로|만|\\s|$)`).test(text);
+}
+
+export function checkRecipe(recipe, original = null) {
+  const found = [];
+  const add = (why) => { if (!found.includes(why)) found.push(why); };
+  const ings = recipe.ingredients;
+  const findIng = (u) => ings.find((i) => same(i.name, u));
+
+  // 재료 양
+  for (const i of ings) {
+    if (!i.amount) add(`재료 '${i.name}'의 양이 비어 있어. 밥숟가락·찻숟가락·종이컵·개·모처럼 집에서 재는 단위로 적어.`);
+    else if (VAGUE.test(i.amount) && !/꼬집|숟가락|종이컵|개|모/.test(i.amount)) {
+      add(`재료 '${i.name}'의 양이 '${i.amount}'라서 얼마인지 몰라. ${/소금|후추/.test(i.name) ? "'1꼬집'처럼" : "밥숟가락·종이컵·개처럼"} 정확히 적어.`);
+    }
+    // 원래 레시피에 없는 재료
+    if (original && !ALLOWED_NEW.test(norm(i.name)) && !original.all.some((o) => same(o, i.name))) {
+      add(`'${i.name}'은(는) 원래 레시피에 없는 재료야. 이 단계에 꼭 필요한 게 아니면 빼고, 원래 재료를 써.`);
+    }
+  }
+
+  recipe.steps.forEach((s, k) => {
+    const no = k + 1;
+    // 쓰는 재료가 재료 목록에 있는지, 글에 그 재료가 실제로 나오는지
+    for (const u of s.uses) {
+      if (!findIng(u)) add(`${no}단계에서 쓰는 '${u}'가 재료 목록에 없어. 재료 목록에 넣거나 과정에서 빼.`);
+      else if (!textHas(s.text, u)) add(`${no}단계 uses에는 '${u}'가 있는데 글에는 '${u}'가 안 나와. 다른 재료로 잘못 쓴 게 아닌지 확인하고 글과 uses를 맞춰.`);
+    }
+    // 글에 재료 이름이 나오는데 목록에 없는 경우 (엉뚱한 재료가 튀어나옴)
+    const t = s.text.replace(/\s/g, "");
+    for (const w of LEXICON) {
+      if (t.includes(w) && !ings.some((i) => same(i.name, w))) {
+        add(`${no}단계 글에 '${w}'가 나오는데 재료 목록에 없어. 재료를 잘못 쓴 거면 고치고, 필요하면 재료 목록에 양과 함께 넣어.`);
+        break;
+      }
+    }
+    if (/돌(멩이|맹이)?\s*(을|를)?\s*(골라|고르|거르|걸러|가려)/.test(s.text)) add(`${no}단계의 돌 고르기는 옛날식 손질이야. 시판 재료는 씻어서 나오니 빼.`);
+    if (STEP_REF.test(s.text)) add(`${no}단계에 '${s.text.match(STEP_REF)[0].trim()}'처럼 단계 번호로 재료를 가리켜. 번호 대신 재료 이름을 써.`);
+    if (VAGUE.test(s.text)) add(`${no}단계 '${s.text}'에 '조금·적당히' 같은 말이 있어. 물이나 양념을 나눠 쓰면 그 단계에서 쓸 양을 밥숟가락·종이컵으로 적어.`);
+    if (HEAT_ACTIONS.has(s.action)) {
+      if (!s.heat) add(`${no}단계(${s.action})에 불 세기가 없어. 센불·중불·약불 중 하나를 글과 heat에 적어.`);
+      if (!s.minutes) add(`${no}단계(${s.action})에 시간이 없어. 몇 분인지 글과 minutes에 적어.`);
+      else if (!new RegExp(`${s.minutes}\\s*분`).test(s.text)) add(`${no}단계 minutes는 ${s.minutes}인데 글에는 '${s.minutes}분'이 없어. 글에도 시간을 적어.`);
+    }
+  });
+
+  // 재료가 과정 어디에도 안 쓰임
+  for (const i of ings) {
+    const used = recipe.steps.some((s) => s.uses.some((u) => same(u, i.name)) || textHas(s.text, i.name));
+    if (!used) add(`재료 '${i.name}'을(를) 과정 어디에서 쓰는지 안 나와. 쓰는 단계에 넣거나 재료 목록에서 빼.`);
+  }
+  return found;
+}
