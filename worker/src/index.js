@@ -11,7 +11,7 @@ import { repairRecipe } from "./repair.js";
 import { recommend, findRecipe, cleanFood } from "./recommend.js";
 
 // 프롬프트·규칙을 바꾸면 이 값을 올려서 예전 저장 결과를 쓰지 않게 한다.
-const CACHE_VERSION = "v16-2026-12-01"; // v5: 단계별 구조(동작·불·시간·재료), 품질 검사, AI 검수, 집 계량
+const CACHE_VERSION = "v17-2026-12-01"; // v5: 단계별 구조(동작·불·시간·재료), 품질 검사, AI 검수, 집 계량
 
 // AI 한 번 부를 때 기다리는 최대 시간. 어르신이 오래 기다리지 않도록.
 const TIMEOUT_MS = 25000;
@@ -72,7 +72,8 @@ export default {
         result = await convertWithGemini(env, buildPrompt(food, stageNo, stage, extra));
       } catch (err) {
         if (!(err instanceof FormatError)) throw err;
-        result = await convertWithGemini(env, buildPrompt(food, stageNo, stage, extra));
+        // 다시 받을 때는 무엇이 문제였는지 알려 준다 (같은 실수 반복 막기)
+        result = await convertWithGemini(env, `${buildPrompt(food, stageNo, stage, extra)}\n\n[지난 답의 문제] ${err.message} 이 점을 꼭 고쳐서 답해.`);
       }
 
       // 2) 코드 검사: 따라 할 수 있는지(quality) + 씹기 단계 안전(safety)
@@ -97,11 +98,13 @@ export default {
       } catch { /* 검수에 실패하면 첫 결과를 쓴다 */ }
 
       // 4) 그래도 남은 안전 문제는 주의 문구로 알린다. 딱딱한 알갱이·안 갈린 재료도 어르신이 알 수 있게.
+      // (딱딱한 알갱이만 화면에 알린다. 안 갈린 재료 검사는 어림이라 검수용으로만 쓴다)
+      const left = textureIssues(result.recipe, stageNo);
       for (const i of result.recipe.ingredients) {
-        if (stageNo >= 2 && CRUNCHY.test(i.name) && textureIssues(result.recipe, stageNo).some((p) => p.includes(`'${i.name}'은(는) 딱딱한`))) {
-          result.recipe.cautions.unshift(`${i.name}은(는) 곱게 갈아서 넣거나 빼고 드세요. 알갱이가 목에 걸릴 수 있어요.`);
-        } else if (stageNo === 3 && textureIssues(result.recipe, 3).some((p) => p.startsWith(`'${i.name}'이(가) 갈거나`))) {
-          result.recipe.cautions.unshift(`${i.name}도 믹서에 함께 곱게 갈아 주세요.`);
+        if (stageNo >= 2 && CRUNCHY.test(i.name) && left.some((p) => p.includes(`'${i.name}'은(는) 딱딱한`))) {
+          const c = i.name.charCodeAt(i.name.length - 1) - 0xac00;
+          const eun = c >= 0 && c < 11172 && c % 28 ? "은" : "는";
+          result.recipe.cautions.unshift(`${i.name}${eun} 곱게 갈아서 넣거나 빼고 드세요. 알갱이가 목에 걸릴 수 있어요.`);
         }
       }
       if (found.safety.length) {
@@ -170,11 +173,15 @@ function textureIssues(r, stageNo) {
   const out = [];
   const ground = new Set();
   const minced = new Set();
+  const seen = new Set();
   for (const s of r.steps) {
-    for (const u of s.uses || []) {
+    // "익힌 재료를 모두 갈아요", "끓인 죽을 갈아요"처럼 앞 단계 재료를 한꺼번에 가리키면 앞에서 쓴 재료가 다 갈린 것으로 본다
+    const all = /재료|모두|전부|다 같이|건더기|죽|국|냄비|익힌|끓인|섞은|볶은|찐|삶은|데친/.test(s.text);
+    for (const u of [...(s.uses || []), ...(all && (GROUND.has(s.action) || s.action === "다지기") ? seen : [])]) {
       if (GROUND.has(s.action)) ground.add(u);
       if (s.action === "다지기" || GROUND.has(s.action)) minced.add(u);
     }
+    for (const u of s.uses || []) seen.add(u);
   }
   for (const i of r.ingredients) {
     const n = i.name;
@@ -302,9 +309,10 @@ export function cleanRecipe(r) {
   // 재료 이름 칸에 손질법 문장이 들어온 경우(예: "얇게 썰기")
   const looksLikePrep = (n) =>
     /(썰기|다지기|갈기|삶기|볶기|데치기|넣기|준비하기|썬다|다진다|간다|삶는다)$/.test(n) || /(크기로|길이로|두께로)/.test(n);
-  if (!str(r.title) || ingredients.length === 0 || steps.length === 0 || steps.length > 8) {
+  if (!str(r.title) || ingredients.length === 0 || steps.length === 0) {
     throw new FormatError("레시피 형식이 맞지 않아요.");
   }
+  if (steps.length > 10) throw new FormatError("조리 단계가 너무 많아요. 비슷한 단계를 합쳐서 8개 이하로 줄여.");
   // "넣어셔", "익혀셔요"처럼 잘못된 말끝 (#6)
   if ([...steps.map((x) => x.text), ...cautions, str(r.summary)].some((t) => (/[^드]셔요?(?=[\s.!,]|$)/.test(t) || /[어아여]용[.!]?$/.test(t)) || /오타|맞춤법/.test(t))) {
     throw new FormatError("문장 끝 말투가 어색해요.");
