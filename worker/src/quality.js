@@ -67,6 +67,10 @@ export function checkRecipe(recipe, original = null) {
     else if (VAGUE.test(i.amount) && !/꼬집|숟가락|종이컵|개|모/.test(i.amount)) {
       add(`재료 '${i.name}'의 양이 '${i.amount}'라서 얼마인지 몰라. ${/소금|후추/.test(i.name) ? "'1꼬집'처럼" : "밥숟가락·종이컵·개처럼"} 정확히 적어.`);
     }
+    // 덩어리 재료를 숟가락으로 재라고 한 경우 (두부 2밥숟가락 ✕)
+    if (/숟가락/.test(i.amount) && /두부|고기|돼지|소고기|쇠고기|닭|오리|감자|양파|당근|애호박|오이|^무$|버섯|생선|배추|우삼겹|차돌|가지|단호박/.test(i.name) && !/다진|으깬|간\s|가루|순두부|연두부/.test(i.name)) {
+      add(`'${i.name}'은(는) 숟가락으로 재기 어려운 재료야. '1/2모', '1/4개', '주사위 크기(2cm) 2조각', '얇게 썬 5장', '손바닥 크기 1장'처럼 재료에 맞는 단위로 적어.`);
+    }
     // 원래 레시피에 없는 재료
     if (original && !ALLOWED_NEW.test(norm(i.name)) && !original.all.some((o) => same(o, i.name))) {
       add(`'${i.name}'은(는) 원래 레시피에 없는 재료야. 이 단계에 꼭 필요한 게 아니면 빼고, 원래 재료를 써.`);

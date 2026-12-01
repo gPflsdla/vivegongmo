@@ -43,6 +43,12 @@ t("물 90g → 1/2종이컵", household("물", "90g").startsWith("1/2종이컵")
 t("두부 150g → 1/2모", household("두부", "150g").startsWith("1/2모"));
 t("소금 1g → 1꼬집", household("소금", "1g").startsWith("1꼬집"));
 t("새우 45g → 5마리", household("생새우", "45g").startsWith("5마리"));
+t("두부 20g → 주사위 크기 조각 (숟가락 아님)", household("두부", "20g").startsWith("주사위 크기(2cm) 2조각"));
+t("우삼겹 50g → 얇게 썬 5장", household("우삼겹", "50g").startsWith("얇게 썬 5장"));
+t("깻잎 7.5g → 5장", household("깻잎", "7.5g").startsWith("5장"));
+t("느타리 20g → 4가닥", household("애느타리버섯", "20g").startsWith("4가닥"));
+t("콩나물은 액체가 아님", !household("콩나물", "30g").includes("숟가락"));
+t("다진 돼지고기 30g → 2밥숟가락", household("다진 돼지고기", "30g").startsWith("2밥숟가락"));
 t("'종이컵 1/4컵' → '1/4종이컵'", normalizeUnits("물 종이컵 1/4컵") === "물 1/4종이컵");
 t("'밥숟가락 크게 3숟가락' → '3밥숟가락'", normalizeUnits("밥숟가락 크게 3숟가락") === "3밥숟가락");
 console.log(bad ? `${bad}개 실패` : "모두 통과");
