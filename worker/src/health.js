@@ -32,9 +32,17 @@ export function parseGrams(text = "") {
 // 원래 레시피가 몇 인분 양인지 어림한다. 물·육수·기름을 뺀 재료 무게가 550g을 넘으면 350g을 1인분으로 본다.
 // (식약처 레시피 중 약 10%가 2~4인분 양으로 적혀 있음. 그대로 두면 간장 2밥숟가락을 한 사람이 먹게 됨)
 const NOT_SOLID = /물$|육수|쌀뜨물|국물|다시마물|우유|두유|기름$|식용유/;
+// 마른 곡물·마른 면은 익히면 2~2.5배가 되므로 먹는 양으로 바꿔 더한다 (현미 200g = 밥 두 공기 넘게)
+const DRY_GRAIN = /^(쌀|현미|찹쌀|멥쌀|보리|잡곡|흑미|귀리|오트밀|불린쌀|백미)$/;
+const DRY_NOODLE = /소면|중면|스파게티|파스타|당면|국수|메밀면|쌀국수|마카로니|펜네/;
+function solidWeight(recipe) {
+  return parseGrams(recipe.ingredientsText)
+    .filter((x) => !NOT_SOLID.test(x.name))
+    .reduce((a, b) => a + b.g * (DRY_GRAIN.test(b.name) ? 2.5 : DRY_NOODLE.test(b.name) ? 2 : 1), 0);
+}
 export function servingsOf(recipe) {
   if (!recipe) return 1;
-  const solids = parseGrams(recipe.ingredientsText).filter((x) => !NOT_SOLID.test(x.name)).reduce((a, b) => a + b.g, 0);
+  const solids = solidWeight(recipe);
   return solids > 550 ? Math.max(2, Math.round(solids / 350)) : 1;
 }
 
@@ -88,8 +96,9 @@ export function swapInSteps(recipe, name, oldShort, newShort) {
 export function enforceServing(recipe, original) {
   const n = servingsOf(original);
   if (n < 2) return 1;
-  const target = parseGrams(original.ingredientsText).filter((x) => !NOT_SOLID.test(x.name)).reduce((a, b) => a + b.g, 0) / n;
-  const now = recipe.ingredients.filter((i) => !NOT_SOLID.test(i.name)).reduce((a, i) => a + (gramsOf(i.amount) || 0), 0);
+  const raw = (list) => list.filter((x) => !NOT_SOLID.test(x.name)).reduce((a, x) => a + (x.g || 0), 0);
+  const target = raw(parseGrams(original.ingredientsText)) / n;
+  const now = raw(recipe.ingredients.map((i) => ({ name: i.name, g: gramsOf(i.amount) })));
   if (now <= target * 1.5) return 1;
   const factor = target / now;
   for (const ing of recipe.ingredients) {

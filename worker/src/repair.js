@@ -10,6 +10,7 @@ export function repairRecipe(recipe, original) {
   // 1) 제목에 붙은 단계 설명 떼기: "전복죽 (3단계)", "사과 북엇국 (2단계: 잇몸으로 으깰 수 있어요)"
   recipe.title = recipe.title
     .replace(/\s*[(\[]\s*[^)\]]*(단계|잇몸|혀로|으깰|으깸)[^)\]]*[)\]]\s*/g, " ")
+    .replace(/\s*(잇몸식|혀식|잇몸용|[123]단계(용|식)?)$/, "")
     .replace(/\s+/g, " ")
     .trim();
 

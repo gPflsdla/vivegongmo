@@ -11,7 +11,7 @@ import { repairRecipe } from "./repair.js";
 import { recommend, findRecipe, cleanFood } from "./recommend.js";
 
 // 프롬프트·규칙을 바꾸면 이 값을 올려서 예전 저장 결과를 쓰지 않게 한다.
-const CACHE_VERSION = "v14-2026-12-01"; // v5: 단계별 구조(동작·불·시간·재료), 품질 검사, AI 검수, 집 계량
+const CACHE_VERSION = "v15-2026-12-01"; // v5: 단계별 구조(동작·불·시간·재료), 품질 검사, AI 검수, 집 계량
 
 // AI 한 번 부를 때 기다리는 최대 시간. 어르신이 오래 기다리지 않도록.
 const TIMEOUT_MS = 25000;
@@ -77,7 +77,7 @@ export default {
 
       // 2) 코드 검사: 따라 할 수 있는지(quality) + 씹기 단계 안전(safety)
       const inspect = (r) => ({
-        quality: [...checkRecipe(r, recipe), ...methodIssues(r, today, stageNo)],
+        quality: [...checkRecipe(r, recipe), ...methodIssues(r, today, stageNo), ...textureIssues(r, stageNo)],
         safety: checkStage({ ...r, steps: r.steps.map((x) => x.text) }, stageNo),
       });
       let found = inspect(result.recipe);
@@ -96,7 +96,14 @@ export default {
         }
       } catch { /* 검수에 실패하면 첫 결과를 쓴다 */ }
 
-      // 4) 그래도 남은 안전 문제는 주의 문구로 알린다.
+      // 4) 그래도 남은 안전 문제는 주의 문구로 알린다. 딱딱한 알갱이·안 갈린 재료도 어르신이 알 수 있게.
+      for (const i of result.recipe.ingredients) {
+        if (stageNo >= 2 && CRUNCHY.test(i.name) && textureIssues(result.recipe, stageNo).some((p) => p.includes(`'${i.name}'은(는) 딱딱한`))) {
+          result.recipe.cautions.unshift(`${i.name}은(는) 곱게 갈아서 넣거나 빼고 드세요. 알갱이가 목에 걸릴 수 있어요.`);
+        } else if (stageNo === 3 && textureIssues(result.recipe, 3).some((p) => p.startsWith(`'${i.name}'이(가) 갈거나`))) {
+          result.recipe.cautions.unshift(`${i.name}도 믹서에 함께 곱게 갈아 주세요.`);
+        }
+      }
       if (found.safety.length) {
         result.recipe.cautions = [...found.safety.map((p) => p.fix), ...result.recipe.cautions];
       }
@@ -153,6 +160,32 @@ function methodIssues(r, today, stageNo = 1) {
   return [...fried, ...r.steps
     .map((s, i) => (["볶기", "굽기"].includes(s.action) ? `${i + 1}단계가 '${s.action}'야. 오늘 소화가 안 되는 분이니 끓이기·찌기·데치기로 바꿔 (기름 없이 물을 조금 넣고 익히기).` : null))
     .filter(Boolean)];
+}
+
+// 씹는 단계에 비해 덩어리가 남는 재료 찾기 (AI 검수에서 고치게)
+const SOFT = /물$|유$|다진\s*(마늘|생강)|간\s*(마늘|생강)|육수|국물|우유|두유|요구르트|요거트|장$|간장|소금|설탕|꿀|물엿|올리고당|조청|청$|기름|오일|식초|가루|전분|녹말|증진제|응고제|한천|젤라틴|즙$|액$|소스|버터|생크림|크림$|후추|두부$|순두부|연두부|술$|맛술|청주|다시마|멸치|가쓰오|케첩|마요네즈|머스터드|잼$/;
+const CRUNCHY = /잣|땅콩|아몬드|호두|캐슈|피스타치오|견과|볶은\s*(현미|보리|곡물|콩)|누룽지|크루통|시리얼|그래놀라|김자반|튀긴/;
+const GROUND = new Set(["갈기", "으깨기", "거르기"]);
+function textureIssues(r, stageNo) {
+  const out = [];
+  const ground = new Set();
+  const minced = new Set();
+  for (const s of r.steps) {
+    for (const u of s.uses || []) {
+      if (GROUND.has(s.action)) ground.add(u);
+      if (s.action === "다지기" || GROUND.has(s.action)) minced.add(u);
+    }
+  }
+  for (const i of r.ingredients) {
+    const n = i.name;
+    if (stageNo === 3 && !SOFT.test(n.replace(/\s/g, "")) && !ground.has(n) && !r.steps.some((s) => s.text.includes(n) && /건져|건지|빼요|버려/.test(s.text))) {
+      out.push(`'${n}'이(가) 갈거나 으깨지 않고 그대로 들어가. 혀로 으깨는 단계라 갈기·으깨기 단계에 넣거나, 육수만 우리는 재료면 건져 내.`);
+    }
+    if (stageNo >= 2 && CRUNCHY.test(n) && !minced.has(n)) {
+      out.push(`'${n}'은(는) 딱딱한 알갱이라 그대로 올리거나 곁들이면 목에 걸릴 수 있어. 곱게 갈아 넣거나 빼.`);
+    }
+  }
+  return out;
 }
 
 // 몸 상태에 맞춘 조리 지시 (일반 식생활 안내 수준, 치료식 아님)
