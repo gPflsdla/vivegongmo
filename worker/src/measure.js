@@ -55,6 +55,7 @@ const PIECES = [
   [/생강/, 10, "톨", [3, "엄지손톱 크기", "조각"]],
   [/청양고추|풋고추|홍고추|고추/, 10, "개", [2, "어슷 썬", "조각"]],
   [/팽이/, 150, "봉지", [20, "작은", "줌"]],
+  [/스파게티|파스타|소면|중면|국수|메밀면|쌀국수|당면/, 100, "줌(500원 동전 굵기)"],
   [/느타리|만가닥|목이/, 5, "가닥"],
   [/표고|양송이|새송이|버섯/, 20, "개", [5, "얇게 썬", "조각"]],
   [/깻잎/, 1.5, "장"],
@@ -139,6 +140,7 @@ function fromMetric(name = "", amount = "") {
       return `${pre}${Math.max(1, Math.round(v / g))}${unitName} (${metric})`;
     }
     const ratio = v / g;
+    if (/팽이/.test(n) && v < 10) return `${Math.max(2, Math.round(v))}가닥 (${metric})`; // 아주 조금이면 가닥으로
     if (ratio < 0.24 && small) {
       const [per, label, u] = small;
       return `${label ? label + " " : ""}${Math.max(1, Math.round(v / per))}${u} (${metric})`;
