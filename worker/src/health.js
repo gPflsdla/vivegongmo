@@ -65,7 +65,10 @@ const shortAmount = (a) => String(a).replace(/\s*\(.*\)\s*$/, "").trim();
 export function applyPlan(recipe, plan) {
   const shown = [];
   for (const p of plan) {
-    const idx = recipe.ingredients.findIndex((i) => same(i.name, p.name));
+    // 이름이 똑같은 재료를 먼저 찾는다 ('저염된장'을 '저염재래된장 콩'과 헷갈리지 않게)
+    const flat = (x) => String(x).replace(/\s/g, "");
+    let idx = recipe.ingredients.findIndex((i) => flat(i.name) === flat(p.name));
+    if (idx < 0) idx = recipe.ingredients.findIndex((i) => same(i.name, p.name) && !/콩$/.test(flat(i.name)));
     const fromText = shortAmount(household(p.name, `${p.from}g`));
     if (idx < 0) {
       if (p.remove) shown.push({ name: p.name, from: fromText, to: "뺐어요", why: p.why });
@@ -88,8 +91,14 @@ export function applyPlan(recipe, plan) {
         recipe.steps = recipe.steps.map((s) => ({ ...s, text: s.text.split(`${ing.name} ${old}`).join(`${ing.name} ${nextShort}`) }));
       }
     }
-    const toText = shortAmount(ing.amount);
-    if (toText !== fromText) shown.push({ name: ing.name, from: fromText, to: toText, why: p.why });
+    // 집 계량으로는 같아 보여도(1g·0.5g 모두 '1/2찻숟가락') 무게가 줄었으면 무게를 같이 보여 준다.
+    let from = fromText;
+    let to = shortAmount(ing.amount);
+    const nowG = gramsOf(ing.amount);
+    if (nowG != null && nowG < p.from) {
+      if (from === to) { from = `${from} (${p.from}g)`; to = `${to} (${nowG}g)`; }
+      shown.push({ name: ing.name, from, to, why: p.why });
+    }
   }
   return shown;
 }

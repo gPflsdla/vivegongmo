@@ -27,5 +27,13 @@ t("안 줄인 간장 → 재료 칸 반으로", /2\.5g/.test(recipe.ingredients[
 t("과정 글의 양도 같이 바뀜", !recipe.steps[0].text.includes("1찻숟가락") && shown.length === 1);
 t("'1종이컵과 1/2종이컵'은 270mL", toMl("1종이컵과 1/2종이컵 (270g)") === 270);
 
+// 이름이 비슷한 재료와 헷갈리지 않기
+const soup = { ingredients: [{ name: "저염재래된장 콩", amount: "3/4찻숟가락 (5g)", prep: "" }, { name: "저염된장", amount: "1/2밥숟가락 (10g)", prep: "" }], steps: [] };
+applyPlan(soup, [{ name: "저염된장", from: 10, to: 5, remove: false, why: ["혈압"] }]);
+t("저염된장만 줄이고 콩은 그대로", /\(5g\)/.test(soup.ingredients[1].amount) && /\(5g\)/.test(soup.ingredients[0].amount));
+// 집 계량이 같아 보여도 무게가 줄면 표시
+const oil = { ingredients: [{ name: "참기름", amount: "1/2찻숟가락 (0.5g)", prep: "" }], steps: [] };
+t("참기름 1g→0.5g도 바꾼 것으로 표시", applyPlan(oil, [{ name: "참기름", from: 1, to: 0.5, remove: false, why: ["콜레스테롤"] }]).length === 1);
+
 console.log(bad ? `${bad}개 실패` : "모두 통과");
 process.exit(bad ? 1 : 0);
