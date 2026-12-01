@@ -1,0 +1,49 @@
+// 레시피 품질 검사(worker/src/quality.js)와 계량 바꾸기(measure.js) 시험. 실행: npm test
+import { checkRecipe } from "../worker/src/quality.js";
+import { household, normalizeUnits } from "../worker/src/measure.js";
+import { findRecipe } from "../worker/src/recommend.js";
+
+const S = (text, action = "섞기", heat = "", minutes = null, uses = []) => ({ text, action, heat, minutes, uses });
+const I = (name, amount) => ({ name, amount, prep: "" });
+const has = (list, word) => list.some((p) => p.includes(word));
+const orig = findRecipe("932"); // 흑임자 두부국
+let bad = 0;
+const t = (name, ok) => { if (!ok) bad++; console.log(ok ? "통과" : "실패", name); };
+
+// 1) 깨가 쌀로 바뀐 경우
+let r = { ingredients: [I("불린 쌀", "1/5종이컵"), I("검은깨", "1밥숟가락"), I("물", "1/2종이컵"), I("소금", "1꼬집")],
+  steps: [S("쌀과 물 1/2종이컵을 갈아요.", "갈기", "", null, ["불린 쌀", "물"]), S("갈아 둔 쌀을 넣고 약불에서 2분 끓여요.", "끓이기", "약불", 2, ["검은깨"]), S("소금 1꼬집으로 간해요.", "간하기", "", null, ["소금"])] };
+t("재료가 다른 재료로 바뀜(깨→쌀)", has(checkRecipe(r, orig), "잘못 쓴"));
+// 2) 물을 나눠 썼는데 합이 다름
+r = { ingredients: [I("불린 쌀", "1/5종이컵"), I("검은깨", "1밥숟가락"), I("물", "1/2종이컵"), I("소금", "1꼬집")],
+  steps: [S("불린 쌀과 물 1/2종이컵을 갈아요.", "갈기", "", null, ["불린 쌀", "물"]), S("검은깨와 물 1/2종이컵을 갈아요.", "갈기", "", null, ["검은깨", "물"]), S("소금 1꼬집으로 간해요.", "간하기", "", null, ["소금"])] };
+t("나눠 쓴 물의 합이 재료 칸과 다름", has(checkRecipe(r, orig), "합이"));
+// 3) 목록에 없는 재료가 과정에 나옴
+r = { ingredients: [I("두부", "1/2모"), I("물", "1/2종이컵")], steps: [S("두부와 물 1/2종이컵에 대파를 넣고 중불에서 3분 끓여요.", "끓이기", "중불", 3, ["두부", "물"])] };
+t("목록에 없는 재료(대파)", has(checkRecipe(r, null), "대파"));
+// 4) 불 세기·시간 빠짐, 모호한 양, 돌 고르기, 단계 번호
+r = { ingredients: [I("검은깨", "적당량"), I("물", "1/2종이컵")], steps: [S("검은깨를 물에 씻어 돌을 골라요.", "씻기", "", null, ["검은깨"]), S("2의 검은깨에 물을 조금 넣고 끓여요.", "끓이기", "", null, ["검은깨", "물"])] };
+const p4 = checkRecipe(r, null);
+t("불 세기 빠짐", has(p4, "불 세기"));
+t("시간 빠짐", has(p4, "시간"));
+t("모호한 양(적당량·조금)", has(p4, "적당량") && has(p4, "조금"));
+t("돌 고르기", has(p4, "돌 고르기"));
+t("단계 번호 참조", has(p4, "번호"));
+// 5) 잘 된 레시피는 문제 없음 (이어서 끓이는 단계는 재료 이름이 없어도 됨)
+r = { ingredients: [I("불린 쌀", "1/5종이컵"), I("검은깨", "1밥숟가락"), I("물", "1/2종이컵"), I("두부", "1/8모"), I("소금", "1꼬집")],
+  steps: [S("불린 쌀과 물 1/4종이컵을 믹서에 넣고 1분 갈아요.", "갈기", "", 1, ["불린 쌀", "물"]),
+    S("볶은 검은깨와 남은 물 1/4종이컵을 넣고 곱게 갈아요.", "갈기", "", null, ["검은깨", "물"]),
+    S("냄비에 간 쌀과 으깬 두부를 넣고 센불에서 3분 끓여요.", "끓이기", "센불", 3, ["불린 쌀", "두부"]),
+    S("약불로 줄여 5분 더 끓여요. 걸쭉해지면 다 된 거예요.", "끓이기", "약불", 5, ["불린 쌀", "두부"]),
+    S("간 검은깨를 넣고 소금 1꼬집으로 간해요.", "간하기", "", null, ["검은깨", "소금"])] };
+const p5 = checkRecipe(r, orig);
+t("잘 된 레시피는 문제 없음", p5.length === 0 || (console.log("   ", p5), false));
+// 6) 계량 바꾸기
+t("물 90g → 1/2종이컵", household("물", "90g").startsWith("1/2종이컵"));
+t("두부 150g → 1/2모", household("두부", "150g").startsWith("1/2모"));
+t("소금 1g → 1꼬집", household("소금", "1g").startsWith("1꼬집"));
+t("새우 45g → 5마리", household("생새우", "45g").startsWith("5마리"));
+t("'종이컵 1/4컵' → '1/4종이컵'", normalizeUnits("물 종이컵 1/4컵") === "물 1/4종이컵");
+t("'밥숟가락 크게 3숟가락' → '3밥숟가락'", normalizeUnits("밥숟가락 크게 3숟가락") === "3밥숟가락");
+console.log(bad ? `${bad}개 실패` : "모두 통과");
+if (bad) process.exit(1);

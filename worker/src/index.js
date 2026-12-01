@@ -5,11 +5,11 @@
 import { STAGES } from "./rules.js";
 import { checkStage } from "./safety.js";
 import { checkRecipe, ACTIONS, HEAT_ACTIONS, HEATS } from "./quality.js";
-import { household } from "./measure.js";
+import { household, normalizeUnits } from "./measure.js";
 import { recommend, findRecipe } from "./recommend.js";
 
 // 프롬프트·규칙을 바꾸면 이 값을 올려서 예전 저장 결과를 쓰지 않게 한다.
-const CACHE_VERSION = "v5-2026-12-01"; // v5: 단계별 구조(동작·불·시간·재료), 품질 검사, AI 검수, 집 계량
+const CACHE_VERSION = "v6-2026-12-01"; // v5: 단계별 구조(동작·불·시간·재료), 품질 검사, AI 검수, 집 계량
 
 // AI 한 번 부를 때 기다리는 최대 시간. 어르신이 오래 기다리지 않도록.
 const TIMEOUT_MS = 25000;
@@ -207,7 +207,7 @@ const ACTION_WORDS = [
 ];
 export function cleanStep(x) {
   const str = (v) => (typeof v === "string" ? v.trim() : "");
-  const text = typeof x === "string" ? x.trim() : str(x?.text);
+  const text = normalizeUnits(typeof x === "string" ? x.trim() : str(x?.text));
   let action = str(x?.action);
   if (!ACTIONS.includes(action)) {
     // 글에서 마지막에 나오는 동작이 그 단계의 주된 일 ("볶은 뒤 물을 넣고 갈아요" → 갈기)
@@ -232,7 +232,7 @@ export function cleanRecipe(r) {
   const str = (v) => (typeof v === "string" ? v.trim() : "");
   const EMPTY = /^\(?\s*(없음|없다|해당 ?없음|-|n\/a)\s*\)?$/i;
   const ingredients = (Array.isArray(r.ingredients) ? r.ingredients : [])
-    .map((i) => ({ name: str(i?.name), amount: str(i?.amount), prep: str(i?.prep) }))
+    .map((i) => ({ name: str(i?.name), amount: normalizeUnits(str(i?.amount)), prep: str(i?.prep) }))
     .map((i) => ({ ...i, prep: EMPTY.test(i.prep) ? "" : i.prep }))
     .filter((i) => i.name);
   const steps = (Array.isArray(r.steps) ? r.steps : []).map(cleanStep).filter((x) => x.text);
@@ -278,7 +278,8 @@ const COMMON_RULES = `[지켜야 할 것]
 [양 쓰는 법 — 저울 없이 따라 할 수 있게]
 - 재료 amount는 집에서 재는 단위로: 밥숟가락, 찻숟가락, 종이컵(180mL), 개, 모, 줌, 꼬집, 쪽, 대, 손바닥 크기. 무게(g)는 괄호에 같이 적어도 돼. 예: "두부 1/2모 (150g)", "물 1/2종이컵 (90mL)", "소금 1꼬집".
 - "조금, 약간, 적당량, 적당히"는 쓰지 마.
-- 물·육수·양념을 여러 단계에서 나눠 쓰면, 그 단계 글에 그 단계에서 쓸 양을 적어. 예: "물 1/4종이컵을 넣고 믹서로 1분 갈아요."
+- 숫자 바로 뒤에 단위를 붙여 써: "1/2종이컵", "2밥숟가락", "1찻숟가락", "1/2모", "2개". ("종이컵 1/2컵", "밥숟가락 2숟가락" ✕)
+- 물·육수·양념을 여러 단계에서 나눠 쓰면, 그 단계 글에 그 단계에서 쓸 양을 적고, 나눠 쓴 양을 모두 더하면 재료 칸의 양과 같아야 해. 예: 재료 "물 1/2종이컵" → "물 1/4종이컵을 넣고 갈아요" + "남은 물 1/4종이컵을 부어요".
 
 [불과 시간 — 끓이기·데치기·찌기·볶기·굽기·졸이기 단계는 꼭]
 - 글에 불 세기(센불·중불·약불)와 시간(○분)을 적고, 다 된 모습도 알려 줘. 예: "중불에서 5분 끓여요. 쌀알이 퍼져 걸쭉해지면 다 된 거예요."
@@ -352,7 +353,7 @@ ${problems.length ? problems.map((p) => `- ${p}`).join("\n") : "- (없음. 그�
 [직접 확인할 것]
 1. 재료 목록과 과정이 정확히 맞는지. 과정 중간에 목록에 없는 재료가 튀어나오거나, 재료가 다른 재료로 바뀌지 않았는지 (예: 깨가 쌀로).
 2. 원래 레시피의 재료와 순서를 지켰는지. 원래 레시피의 실수나 옛날식 손질(돌 고르기, 단계 번호 가리키기)은 고쳐.
-3. 모든 양이 밥숟가락·종이컵·개·모처럼 저울 없이 잴 수 있는지. 물을 나눠 쓰면 단계마다 양이 있는지.
+3. 모든 양이 밥숟가락·종이컵·개·모처럼 저울 없이 잴 수 있는지. 물을 나눠 쓰면 단계마다 양이 있고, 그 합이 재료 칸의 양과 같은지.
 4. 불을 쓰는 단계마다 불 세기, 시간, 다 된 모습이 있는지.
 5. ${stageNo}단계 기준(크기·부드러움·걸쭉함)을 지키는지.
 6. 순서가 자연스러운지 (손질 → 익히기 → 마무리), 한 단계에 일이 너무 많지 않은지.

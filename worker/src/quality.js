@@ -2,6 +2,7 @@
 // safety.js가 씹기 단계(안전)를 본다면, 여기서는 재료와 과정이 맞는지, 양·불·시간이 분명한지를 본다.
 // 걸린 내용(why)은 AI 검수 단계에 "고칠 점"으로 넘긴다.
 import { RECIPES } from "./recipes.js";
+import { toMl } from "./measure.js";
 
 export const ACTIONS = ["씻기", "불리기", "썰기", "다지기", "으깨기", "갈기", "섞기", "끓이기", "데치기", "찌기", "볶기", "굽기", "졸이기", "식히기", "굳히기", "거르기", "간하기", "담기"];
 export const HEAT_ACTIONS = new Set(["끓이기", "데치기", "찌기", "볶기", "굽기", "졸이기"]);
@@ -72,7 +73,15 @@ export function checkRecipe(recipe, original = null) {
     // 쓰는 재료가 재료 목록에 있는지, 글에 그 재료가 실제로 나오는지
     for (const u of s.uses) {
       if (!findIng(u)) add(`${no}단계에서 쓰는 '${u}'가 재료 목록에 없어. 재료 목록에 넣거나 과정에서 빼.`);
-      else if (!textHas(s.text, u)) add(`${no}단계 uses에는 '${u}'가 있는데 글에는 '${u}'가 안 나와. 다른 재료로 잘못 쓴 게 아닌지 확인하고 글과 uses를 맞춰.`);
+    }
+    // 재료가 바뀐 경우 찾기: 글에 나온 재료와 uses가 서로 엇갈릴 때 (글에 재료 이름이 없으면 '이어서 끓이기'라 괜찮다)
+    const inText = ings.filter((i) => textHas(s.text, i.name)).map((i) => i.name);
+    if (inText.length && s.uses.length) {
+      const missingInText = s.uses.filter((u) => !inText.some((n) => same(n, u)));
+      const missingInUses = inText.filter((n) => !s.uses.some((u) => same(n, u)));
+      if (missingInText.length && missingInUses.length) {
+        add(`${no}단계 글에는 '${missingInUses.join(", ")}'가 나오는데 uses에는 '${missingInText.join(", ")}'가 있어. 재료를 다른 재료로 잘못 쓴 게 아닌지 확인하고 글과 uses를 맞춰.`);
+      }
     }
     // 글에 재료 이름이 나오는데 목록에 없는 경우 (엉뚱한 재료가 튀어나옴)
     const t = s.text.replace(/\s/g, "");
@@ -91,6 +100,23 @@ export function checkRecipe(recipe, original = null) {
       else if (!new RegExp(`${s.minutes}\\s*분`).test(s.text)) add(`${no}단계 minutes는 ${s.minutes}인데 글에는 '${s.minutes}분'이 없어. 글에도 시간을 적어.`);
     }
   });
+
+  // 물·육수·우유를 나눠 쓸 때, 단계마다 적은 양의 합이 재료 칸의 양과 맞는지
+  for (const i of ings) {
+    if (!/^(물|육수|우유|두유|다시마물|멸치육수)$/.test(norm(i.name))) continue;
+    const total = toMl(i.amount);
+    if (!total) continue;
+    let sum = 0;
+    let parts = 0;
+    for (const s of recipe.steps) {
+      const re = new RegExp(`${norm(i.name)}\\s*((?:\\d+(?:\\s*[과와]\\s*)?)?\\d*\\/?\\d+\\s*(?:종이컵|밥숟가락|찻숟가락))`, "g");
+      let m;
+      while ((m = re.exec(s.text))) { const v = toMl(m[1]); if (v) { sum += v; parts++; } }
+    }
+    if (parts && Math.abs(sum - total) > total * 0.15) {
+      add(`${i.name}을(를) 단계마다 나눠 쓴 양을 더하면 약 ${Math.round(sum)}mL인데 재료 칸에는 '${i.amount}'(약 ${Math.round(total)}mL)야. 합이 재료 칸의 양과 같도록 맞춰.`);
+    }
+  }
 
   // 재료가 과정 어디에도 안 쓰임
   for (const i of ings) {

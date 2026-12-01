@@ -82,7 +82,7 @@ function spoons(ml, liquid = false) {
 
 // "90g", "200ml", "1/2컵" 같은 양 문자열을 집 계량으로. 이미 집 계량이면 그대로.
 export function household(name = "", amount = "") {
-  const a = String(amount).trim();
+  const a = normalizeUnits(amount);
   if (!a) return a;
   const n = String(name).replace(/\s/g, "");
   if (/숟가락|큰술|작은술|스푼|종이컵|컵|모|개|쪽|줌|꼬집|대|마리|토막|봉|장|공기|뿌리|톨|손바닥|조금|약간/.test(a) && !/^[\d.\/~\s]+(g|kg|ml|mL|L|cc)$/i.test(a)) {
@@ -121,4 +121,30 @@ export function household(name = "", amount = "") {
   // 조금씩 쓰는 고체 재료(두부 35g, 대파 10g 등): 다진 양을 숟가락으로 어림 (1g ≈ 1mL)
   if (v <= 60) return `${spoons(v)} (${metric})`;
   return a;
+}
+
+// AI가 쓴 들쭉날쭉한 계량 표기를 한 가지로: "종이컵 1/4컵" → "1/4종이컵", "밥숟가락 3숟가락" → "3밥숟가락"
+const NUM = "(\\d+(?:\\.\\d+)?(?:\\s*[과와]\\s*\\d+\\/\\d+)?|\\d+\\/\\d+)";
+export function normalizeUnits(text = "") {
+  return String(text)
+    .replace(new RegExp(`종이컵\\s*(?:으로\\s*)?${NUM}\\s*컵`, "g"), "$1종이컵")
+    .replace(new RegExp(`(밥|찻)숟가락\\s*(?:크게|가득|듬뿍|평평하게|깎아서)?\\s*${NUM}\\s*(?:숟가락|스푼|술)`, "g"), "$2$1숟가락")
+    .replace(new RegExp(`${NUM}\\s*큰술`, "g"), "$1밥숟가락")
+    .replace(new RegExp(`${NUM}\\s*작은술`, "g"), "$1찻숟가락")
+    .replace(new RegExp(`(^|[^밥찻])${NUM}\\s*숟가락`, "g"), "$1$2밥숟가락")
+    .replace(new RegExp(`${NUM}\\s*컵`, "g"), (m, n) => (/종이/.test(m) ? m : `${n}종이컵`))
+    .replace(/종이종이컵/g, "종이컵")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+// "1/2종이컵", "1과 1/2밥숟가락" → 숫자 (종이컵은 mL, 숟가락은 mL로)
+export function toMl(amount = "") {
+  const t = normalizeUnits(amount);
+  const m = t.match(/(\d+(?:\.\d+)?)(?:\s*[과와]\s*(\d+)\/(\d+))?(?:\/(\d+))?\s*(종이컵|밥숟가락|찻숟가락)/);
+  if (!m) return null;
+  let v = Number(m[1]);
+  if (m[4]) v = v / Number(m[4]);
+  if (m[2]) v += Number(m[2]) / Number(m[3]);
+  return v * (m[5] === "종이컵" ? CUP_ML : m[5] === "밥숟가락" ? SPOON_ML : 5);
 }
