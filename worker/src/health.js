@@ -2,7 +2,7 @@
 // AI에게 "줄여 줘"라고만 하면 양을 그대로 두는 일이 많아서(2026-12-01 시험),
 // 원래 레시피의 무게를 읽어 줄일 양을 미리 계산해 AI에게 주고, 변환 뒤에도 그 양이 지켜졌는지 확인해 맞춘다.
 // 일반 식생활 안내 수준이며 치료식이 아니다.
-import { household } from "./measure.js";
+import { household, nice } from "./measure.js";
 import { same } from "./quality.js";
 
 // [조건, 재료 이름 규칙, 곱할 값, 이유]
@@ -91,6 +91,23 @@ export function swapInSteps(recipe, name, oldShort, newShort) {
   });
 }
 
+// "1/2밥숟가락 → 3/4찻숟가락"처럼 단위가 다르면 줄었는지 한눈에 안 보이니, 원래 양을 같은 단위로 바꿔 보여 준다
+const num = (t) => {
+  const m = String(t).match(/^(?:(\d+)\s*[과와]\s*)?(\d+)(?:\/(\d+))?/);
+  if (!m) return null;
+  return (m[1] ? Number(m[1]) : 0) + (m[3] ? Number(m[2]) / Number(m[3]) : Number(m[2]));
+};
+export function sameUnit(from, to) {
+  const unit = (t) => (String(t).match(/(밥숟가락|찻숟가락|종이컵)/) || [])[1];
+  const uf = unit(from), ut = unit(to);
+  if (!uf || !ut || uf === ut) return from;
+  const ML = { 밥숟가락: 15, 찻숟가락: 5, 종이컵: 180 };
+  const v = num(from);
+  if (v == null) return from;
+  const n = nice((v * ML[uf]) / ML[ut]);
+  return n ? `${n}${ut}` : from;
+}
+
 // 원래 레시피가 여러 인분인데 AI가 양을 그대로 옮겼으면, 코드가 1인분으로 나눈다.
 // 돌려주는 값: 나눈 배수 (안 나눴으면 1)
 export function enforceServing(recipe, original) {
@@ -141,8 +158,8 @@ export function applyPlan(recipe, plan) {
       swapInSteps(recipe, ing.name, old, nextShort);
     }
     // 집 계량으로는 같아 보여도(1g·0.5g 모두 '1/2찻숟가락') 무게가 줄었으면 무게를 같이 보여 준다.
-    let from = fromText;
     let to = shortAmount(ing.amount);
+    let from = sameUnit(fromText, to);
     const nowG = gramsOf(ing.amount);
     if (nowG != null && nowG < p.from) {
       if (from === to) { from = `${from} (${p.from}g)`; to = `${to} (${nowG}g)`; }

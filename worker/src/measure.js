@@ -121,7 +121,7 @@ const PIECES = [
 const SCOOP = /게살|꼬막살|조갯살|홍합살|가루|분$|깨|다진|으깬|간\s|장$|소스|페이스트|버터|치즈|잼|청$|퓌레|무스|^쌀|쌀$|콩$|팥|곡물|오트|귀리|현미|보리|조$/;
 
 const FRACTIONS = [[0.25, "1/4"], [1 / 3, "1/3"], [0.5, "1/2"], [2 / 3, "2/3"], [0.75, "3/4"]];
-function nice(x) {
+export function nice(x) {
   if (x <= 0) return null;
   const whole = Math.floor(x + 1e-9);
   const rest = x - whole;
