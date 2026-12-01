@@ -64,6 +64,15 @@ document.addEventListener("click", (e) => {
   else show(go.dataset.go);
 });
 
+// 받침에 맞는 조사: josa("된장국", "을/를") → "된장국을". "으로/로"는 ㄹ받침이면 "로".
+function josa(word, pair) {
+  const w = String(word).replace(/[\s)’'"]+$/, "");
+  const c = w.charCodeAt(w.length - 1) - 0xac00;
+  const has = c >= 0 && c < 11172 && c % 28 !== 0;
+  const [a, b] = pair.split("/");
+  if (pair === "으로/로") return `${word}${has && c % 28 !== 8 ? "으로" : "로"}`;
+  return `${word}${has ? a : b}`;
+}
 function el(tag, attrs = {}, ...kids) {
   const n = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) {
@@ -349,6 +358,7 @@ async function findRecipes(mode, text) {
     const data = await api("/api/recommend", { mode, text, profile: profileForApi(), today: todayForApi() }, true);
     state.words = data.words;
     state.items = data.items;
+    if (mode === "food" && data.food) state.text = data.food; // "김치찌개 먹고 싶어" → "김치찌개"
     renderPick();
   } catch (err) {
     showError(err);
@@ -373,8 +383,8 @@ function miniIngs(names, amounts = {}, need = false) {
 
 function renderPick() {
   $("#pick-sub").textContent = state.mode === "ingredients"
-    ? `${state.words.join("·")}(으)로 만들 수 있어요`
-    : `‘${state.text}’와 비슷한 메뉴예요`;
+    ? `${josa(state.words.join("·"), "으로/로")} 만들 수 있어요`
+    : `${josa(`‘${state.text}’`, "과/와")} 비슷한 메뉴예요`;
   const cards = state.items.map((it, k) => {
     const mp = it.mealPercent || {};
     const salty = it.badges.some((b) => /짠/.test(b));
@@ -412,7 +422,7 @@ function renderPick() {
 async function convert({ recipeId, food, name, icon }) {
   state.lastAction = () => convert({ recipeId, food, name, icon });
   const st = STAGES.find((s) => s.no === state.profile.stage);
-  openWait(`${name}를 ${st.short.replace(" 단계", "")}용으로 바꾸고 있어요`, [
+  openWait(`${josa(name, "을/를")} ${st.short.replace(" 단계", "")}용으로 바꾸고 있어요`, [
     "재료와 양을 맞추고 있어요",
     "불 세기와 시간을 확인하고 있어요",
     "한 번 더 꼼꼼히 살펴보고 있어요",
@@ -457,8 +467,7 @@ function renderPrep() {
 }
 $("#prep-read").addEventListener("click", () => {
   const r = state.recipe;
-  const eun = (w) => { const c = w.charCodeAt(w.length - 1) - 0xac00; return c >= 0 && c < 11172 && c % 28 ? "은" : "는"; };
-  const fit = (r.health || []).map((h) => `${h.name}${eun(h.name)} ${h.to === "뺐어요" ? "뺐어요" : `${h.to}로 줄였어요`}`).join(", ");
+  const fit = (r.health || []).map((h) => `${josa(h.name, "은/는")} ${h.to === "뺐어요" ? "뺐어요" : `${josa(h.to.replace(/\s*\(.*\)$/, ""), "으로/로")} 줄였어요`}`).join(", ");
   speak(`${r.title}. ${r.summary} ${fit ? `몸 상태에 맞춰 ${fit}. ` : ""}재료는 ${r.ingredients.map((i) => `${i.name} ${i.amount}`).join(", ")}입니다.`);
 });
 $("#prep-start").addEventListener("click", () => { state.step = 0; openCook(); });
@@ -670,7 +679,7 @@ function showError(err) {
 // ---------- 서버 ----------
 function profileForApi() {
   const p = state.profile;
-  return { sex: p.sex, age: p.age, conditions: p.conditions };
+  return { sex: p.sex, age: p.age, conditions: p.conditions, stage: p.stage };
 }
 function todayForApi() {
   return state.today === "ok" ? [] : [state.today];

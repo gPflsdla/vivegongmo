@@ -7,7 +7,7 @@ import { checkStage } from "./safety.js";
 import { checkRecipe, ACTIONS, HEAT_ACTIONS, HEATS } from "./quality.js";
 import { household, normalizeUnits, stepUnits } from "./measure.js";
 import { healthPlan, planLines, applyPlan } from "./health.js";
-import { recommend, findRecipe } from "./recommend.js";
+import { recommend, findRecipe, cleanFood } from "./recommend.js";
 
 // 프롬프트·규칙을 바꾸면 이 값을 올려서 예전 저장 결과를 쓰지 않게 한다.
 const CACHE_VERSION = "v11-2026-12-01"; // v5: 단계별 구조(동작·불·시간·재료), 품질 검사, AI 검수, 집 계량
@@ -48,7 +48,7 @@ export default {
     }
 
     const recipe = body.recipeId ? findRecipe(body.recipeId) : null;
-    const food = recipe ? recipe.name : String(body.food || "").trim().slice(0, 50);
+    const food = recipe ? recipe.name : cleanFood(body.food).slice(0, 50);
     const stage = STAGES[body.stage];
     if (!food || !stage) return json({ error: "음식 이름과 단계(1~3)를 보내 주세요." }, 400);
 
@@ -127,6 +127,7 @@ function cleanProfile(p = {}) {
     sex: p.sex === "m" ? "m" : "f",
     age: p.age === "65-74" ? "65-74" : "75+",
     conditions: (Array.isArray(p.conditions) ? p.conditions : []).filter((c) => CONDITIONS.includes(c)),
+    stage: [1, 2, 3].includes(Number(p.stage)) ? Number(p.stage) : 1,
   };
 }
 function cleanToday(t) {

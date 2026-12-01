@@ -4,6 +4,10 @@ import { RECIPES } from "./recipes.js";
 import { household } from "./measure.js";
 import { mealPercent, energyShare, dailyFor } from "./nutrition.js";
 
+// 데이터의 이름만으로는 무슨 음식인지 알기 어려운 것
+const NAME_FIX = { 아삭: "아삭 채소 피클" };
+for (const r of RECIPES) if (NAME_FIX[r.name]) r.name = NAME_FIX[r.name];
+
 const SYNONYMS = {
   계란: "달걀", 쇠고기: "소고기", 돼지: "돼지고기", 닭: "닭고기", 감자전분: "전분",
   호박: "애호박", 쪽파: "파", 실파: "파", 대파: "파", 버섯: "버섯",
@@ -21,11 +25,11 @@ export function parseWords(text) {
 }
 
 // 한 글자 재료("파", "무")는 이름 끝이 같을 때만 같은 재료로 본다. 단, "양파"는 "파"가 아니다.
-const NOT_SAME = { 파: ["양파"], 무: ["열무"] };
+const NOT_SAME = { 파: ["양파"], 무: ["열무"], 고구마: ["고구마순", "고구마줄기"], 감자: ["감자전분"] };
 function matches(main, word) {
   const m = main.replace(/\s/g, "");
   if (word.length === 1) return m === word || (m.endsWith(word) && !(NOT_SAME[word] || []).includes(m));
-  return m.includes(word);
+  return m.includes(word) && !(NOT_SAME[word] || []).includes(m);
 }
 
 // 음식 이름 끝의 요리 종류. 이름이 딱 맞는 레시피가 없을 때 "재료 + 종류"로 찾는다.
@@ -40,7 +44,28 @@ function splitDish(q) {
   return null;
 }
 
+// 음식 이름 말투 정리: "김치찌개 먹고 싶어" → "김치찌개", 흔한 맞춤법 실수 바로잡기
+const FOOD_TYPOS = [[/찌게/g, "찌개"], [/게란|게랸/g, "계란"], [/돈까스/g, "돈가스"], [/떡볶기/g, "떡볶이"], [/육계장/g, "육개장"], [/김치찜게/g, "김치찌개"], [/설렁탕|설농탕/g, "설렁탕"]];
+export function cleanFood(text) {
+  let q = String(text || "")
+    .replace(/[.,!?~]/g, " ")
+    .replace(/(오늘은?|저녁에?|점심에?|아침에?|으로|로)?\s*(먹고\s*싶어요?|먹고\s*싶다|먹을래요?|먹을까|해\s*먹을래요?|만들어\s*(줘|주세요|볼래요?)|해\s*(줘|주세요)|할래요?|레시피|만드는\s*법|요리법)/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  for (const [re, to] of FOOD_TYPOS) q = q.replace(re, to);
+  return q;
+}
+// "생선구이", "고기볶음"처럼 묶음 말로 말하면 그 묶음의 재료로 찾는다.
+const FOOD_GROUPS = {
+  생선: /생선|고등어|삼치|갈치|조기|가자미|연어|대구|명태|동태|코다리|임연수|광어|우럭|도미/,
+  고기: /고기|돼지|소고기|쇠고기|닭|오리|등심|목살|삼겹/,
+  해물: /해물|새우|오징어|조개|바지락|홍합|낙지|문어|굴|전복|게살/,
+  채소: /채소|야채|호박|가지|양배추|브로콜리|당근|무|시금치/,
+};
+const groupHit = (base, text) => (FOOD_GROUPS[base] ? FOOD_GROUPS[base].test(text) : text.includes(base));
+
 const PROCESSED = /스팸|소시지|비엔나|베이컨|^햄$|슬라이스햄|통조림햄/;
+const HARD_NAME = /칩|강정|바삭|크런치|튀김|가라아게|커틀릿|까스|가스$|스틱|쿠키|누룽|육포|견과|떡$|떡꼬치|인절미|오징어채|쥐포|김부각|부각|족발/;
 const CAFFEINE = /커피|녹차|홍차|말차|초콜릿|코코아/;
 const HARSH_METHODS = ["튀기기", "굽기", "볶기"];
 
@@ -85,6 +110,16 @@ function assess(r, profile = {}, today = []) {
     notes.push("저녁이라면 잠들기 몇 시간 전에 가볍게 드세요.");
   }
   if (r.method === "튀기기") penalty += 1; // 어르신 한 끼로는 덜 맞음
+  if (/절임|피클|장아찌|청$/.test(r.name)) penalty += 1; // 식초·설탕이 많고 한 끼 반찬으로는 약함
+  // 씹는 힘: 잇몸·혀 단계면 바삭하거나 쫄깃한 메뉴는 바꿔도 원래 맛과 멀어져서 뒤로, 국·찜·죽은 앞으로
+  const stage = Number(profile.stage) || 1;
+  if (stage >= 2) {
+    if (HARD_NAME.test(r.name.replace(/\s/g, ""))) penalty += 2;
+    if (r.method === "튀기기") penalty += 1.5;
+    else if (r.method === "굽기") penalty += 0.5;
+    else if (r.method === "끓이기" || r.method === "찌기") penalty -= 0.5;
+  }
+  if (stage === 3 && r.method === "볶기") penalty += 0.5;
   if (r.main.some((m) => PROCESSED.test(m.replace(/\s/g, "")))) penalty += 1.5; // 가공육은 짜고 기름져서 뒤로
   return { penalty, badges, notes: [...new Set(notes)] };
 }
@@ -116,18 +151,22 @@ function toItem(r, matched, profile, today) {
 }
 
 export function recommend({ mode, text, profile, today }) {
+  if (mode === "food") text = cleanFood(text);
   const words = parseWords(text);
-  if (words.length === 0) return { words, items: [] };
+  if (words.length === 0) return { words, items: [], food: mode === "food" ? text : undefined };
 
   let scored;
   if (mode === "food") {
     const q = String(text).replace(/\s/g, "");
+    // 계란·달걀은 같은 말로 본다
+    const qs = [...new Set([q, q.replace(/계란/g, "달걀"), q.replace(/달걀/g, "계란")])];
     const split = splitDish(q); // "시금치나물" → 재료 "시금치" + 종류 "나물"
     scored = RECIPES.map((r) => {
       const name = r.name.replace(/\s/g, "");
+      const same = qs.find((x) => name.includes(x));
       let hit;
-      if (name.includes(q)) hit = 10 - Math.min(3, (name.length - q.length) * 0.3); // 이름이 비슷할수록 위로
-      else if (split && (name.includes(split.base) || r.main.some((m) => m.includes(split.base))) && split.re.test(name)) hit = 8;
+      if (same) hit = 10 - Math.min(3, (name.length - same.length) * 0.3); // 이름이 비슷할수록 위로
+      else if (split && (groupHit(split.base, name) || r.main.some((m) => groupHit(split.base, m))) && split.re.test(name)) hit = 8;
       else hit = words.filter((w) => w.length >= 2 && name.includes(w)).length * 3;
       return { r, score: hit, matched: [] };
     });
@@ -148,7 +187,7 @@ export function recommend({ mode, text, profile, today }) {
     .sort((a, b) => b._score - b._penalty - (a._score - a._penalty))
     .slice(0, 3)
     .map(({ _score, _penalty, ...rest }) => rest);
-  return { words, items };
+  return { words, items, food: mode === "food" ? text : undefined };
 }
 
 export function findRecipe(id) {
