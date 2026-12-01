@@ -82,6 +82,16 @@ function spoons(ml, liquid = false) {
 
 // "90g", "200ml", "1/2컵" 같은 양 문자열을 집 계량으로. 이미 집 계량이면 그대로.
 export function household(name = "", amount = "") {
+  // "1밥숟가락 (5g)"처럼 무게가 괄호에 있으면, AI의 어림 대신 계량표로 다시 계산해 늘 같은 값이 나오게 한다.
+  const metric = normalizeUnits(amount).match(/\(\s*([\d.]+\s*(?:g|kg|ml|mL|L|cc))\s*\)/);
+  if (metric) {
+    const again = fromMetric(name, metric[1].replace(/\s/g, ""));
+    if (again !== metric[1].replace(/\s/g, "")) return again;
+  }
+  return fromMetric(name, amount);
+}
+
+function fromMetric(name = "", amount = "") {
   const a = normalizeUnits(amount);
   if (!a) return a;
   const n = String(name).replace(/\s/g, "");
