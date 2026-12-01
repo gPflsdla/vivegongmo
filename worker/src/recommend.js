@@ -65,7 +65,7 @@ const FOOD_GROUPS = {
 const groupHit = (base, text) => (FOOD_GROUPS[base] ? FOOD_GROUPS[base].test(text) : text.includes(base));
 
 const PROCESSED = /스팸|소시지|비엔나|베이컨|^햄$|슬라이스햄|통조림햄/;
-const HARD_NAME = /칩|강정|바삭|크런치|튀김|가라아게|커틀릿|까스|가스$|스틱|쿠키|누룽|육포|견과|떡$|떡꼬치|인절미|오징어채|쥐포|김부각|부각|족발/;
+const HARD_NAME = /칩|강정|바삭|크런치|튀김|가라아게|커틀릿|까스|가스$|스틱|쿠키|누룽|육포|견과|떡$|떡꼬치|떡볶이|인절미|오징어채|쥐포|김부각|부각|족발/;
 const CAFFEINE = /커피|녹차|홍차|말차|초콜릿|코코아/;
 const HARSH_METHODS = ["튀기기", "굽기", "볶기"];
 
@@ -85,8 +85,8 @@ function assess(r, profile = {}, today = []) {
       penalty += 2;
       badges.push("짠 편이에요");
       notes.push("국물은 조금만 드시고, 간장·소금은 반만 넣어 보세요.");
-    } else if (n.sodium_mg <= perMealNa * 0.7) badges.push("싱거운 편");
-    // 70~100%는 '보통'이라 따로 표시하지 않는다 (92%를 '싱거운 편'이라 하면 틀린 말이 된다)
+    } else if (n.sodium_mg <= perMealNa * 0.5) badges.push("싱거운 편");
+    // 50~100%는 '보통'이라 따로 표시하지 않는다 (92%를 '싱거운 편'이라 하면 틀린 말이 된다)
   }
   if (cond.has("diabetes") && share.carb != null && share.carb > 65) {
     penalty += 2;
@@ -109,7 +109,7 @@ function assess(r, profile = {}, today = []) {
     if (r.all.some((a) => CAFFEINE.test(a))) penalty += 10;
     notes.push("저녁이라면 잠들기 몇 시간 전에 가볍게 드세요.");
   }
-  if (r.method === "튀기기") penalty += 1; // 어르신 한 끼로는 덜 맞음
+  if (r.method === "튀기기" || /튀김|가라아게|까스|커틀릿/.test(r.name)) penalty += 2; // 변환하면 찌기·삶기로 바뀌어 원래 맛과 멀고, 어르신 한 끼로 덜 맞음
   if (/절임|피클|장아찌|청$/.test(r.name)) penalty += 1; // 식초·설탕이 많고 한 끼 반찬으로는 약함
   // 씹는 힘: 잇몸·혀 단계면 바삭하거나 쫄깃한 메뉴는 바꿔도 원래 맛과 멀어져서 뒤로, 국·찜·죽은 앞으로
   const stage = Number(profile.stage) || 1;
@@ -164,7 +164,8 @@ export function recommend({ mode, text, profile, today }) {
     const split = splitDish(q); // "시금치나물" → 재료 "시금치" + 종류 "나물"
     scored = RECIPES.map((r) => {
       const name = r.name.replace(/\s/g, "");
-      const same = qs.find((x) => name.includes(x));
+      // 한 글자 음식 종류("전", "죽", "국")는 이름 끝에 올 때만 (전복죽이 '전'으로 잡히지 않게)
+      const same = qs.find((x) => (x.length === 1 ? new RegExp(`${x}($|[,&(])`).test(name) : name.includes(x)));
       let hit;
       if (same) hit = 10 - Math.min(3, (name.length - same.length) * 0.3); // 이름이 비슷할수록 위로
       else if (split && (groupHit(split.base, name) || r.main.some((m) => groupHit(split.base, m))) && split.re.test(name)) hit = 8;
