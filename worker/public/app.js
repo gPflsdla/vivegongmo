@@ -11,7 +11,7 @@ const STAGES = [
   { no: 2, label: "잇몸으로 으깰 수 있어요", short: "잇몸 단계", hint: "두부·계란찜이 편해요" },
   { no: 3, label: "혀로 으깰 수 있어요", short: "혀 단계", hint: "죽·미음이 편해요" },
 ];
-const AGES = [["65-74", "65~74세"], ["75+", "75세 이상"]];
+const AGES = [["50-64", "50~64세"], ["65-74", "65~74세"], ["75-84", "75~84세"], ["85+", "85세 이상"]];
 const SEXES = [["f", "여자"], ["m", "남자"]];
 const CONDS = [
   ["hypertension", "고혈압", "cond_고혈압", "pink"],
@@ -35,7 +35,11 @@ const store = {
 };
 
 const state = {
-  profile: store.get("vg-profile", null), // { stage, age, sex, conditions[] }
+  profile: (() => { // { stage, age, sex, conditions[] }
+    const p = store.get("vg-profile", null);
+    if (p && p.age === "75+") p.age = "75-84"; // 나이대를 넷으로 나누기 전에 저장한 값
+    return p;
+  })(),
   draft: null,
   page: 1,
   today: "ok",
@@ -551,13 +555,14 @@ $("#cook-voice").addEventListener("click", () => {
 $("#cook-stop").addEventListener("click", () => { closeCook(); show("prep"); });
 
 // ---------- 타이머: 시작 · 멈춤 · 계속 · +1분 · 처음부터 ----------
-const tm = { total: 0, left: 0, id: null, done: false, started: false };
+// base: 레시피에 적힌 시간(바뀌지 않음), total: +1분을 더한 지금의 목표 시간, left: 남은 시간
+const tm = { base: 0, total: 0, left: 0, id: null, done: false, started: false };
 const fmt = (sec) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
 function setupTimer(minutes) {
   clearTimer();
   $("#cook-timer").hidden = !minutes;
   if (!minutes) return;
-  tm.total = tm.left = minutes * 60;
+  tm.base = tm.total = tm.left = minutes * 60;
   tm.done = false;
   tm.started = false;
   drawTimer();
@@ -565,7 +570,8 @@ function setupTimer(minutes) {
 function drawTimer() {
   $("#timer-left").textContent = fmt(Math.max(0, tm.left));
   const running = !!tm.id;
-  $("#timer-state").textContent = tm.done ? "시간이 다 됐어요" : running ? "돌아가는 중" : tm.started ? "멈춤" : `${Math.round(tm.total / 60)}분 타이머`;
+  const added = Math.round((tm.total - tm.base) / 60);
+  $("#timer-state").textContent = tm.done ? "시간이 다 됐어요" : running ? (added ? `돌아가는 중 · ${added}분 더함` : "돌아가는 중") : tm.started ? "멈춤" : `${Math.round(tm.total / 60)}분 타이머`;
   $("#timer-main").textContent = tm.done ? "알림 끄기" : running ? "멈춤" : tm.started ? "계속" : "시작";
   $("#cook-timer").classList.toggle("running", running);
   $("#cook-timer").classList.toggle("finished", tm.done);
@@ -590,8 +596,19 @@ $("#timer-main").addEventListener("click", () => {
   else { tm.started = true; tm.id = setInterval(tick, 1000); }
   drawTimer();
 });
-$("#timer-plus").addEventListener("click", () => { tm.left += 60; tm.total = Math.max(tm.total, tm.left); tm.done = false; drawTimer(); });
-$("#timer-reset").addEventListener("click", () => { clearTimer(); tm.left = tm.total; tm.done = false; tm.started = false; drawTimer(); });
+// +1분: 남은 시간과 목표 시간을 함께 1분 늘린다. 다 끝난 뒤에 누르면 1분을 바로 이어서 센다.
+$("#timer-plus").addEventListener("click", () => {
+  unlockAudio();
+  const wasDone = tm.done;
+  tm.left = Math.max(0, tm.left) + 60;
+  tm.total += 60;
+  tm.done = false;
+  if (wasDone && !tm.id) { tm.started = true; tm.id = setInterval(tick, 1000); }
+  drawTimer();
+  speak(`1분 더했어요. ${Math.floor(tm.left / 60)}분 ${tm.left % 60 ? `${tm.left % 60}초 ` : ""}남았어요.`);
+});
+// 처음부터: 더한 시간까지 모두 지우고 레시피에 적힌 시간으로 되돌린다
+$("#timer-reset").addEventListener("click", () => { clearTimer(); tm.total = tm.left = tm.base; tm.done = false; tm.started = false; drawTimer(); });
 function clearTimer() {
   if (tm.id) clearInterval(tm.id);
   tm.id = null;

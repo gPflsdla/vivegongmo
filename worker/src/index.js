@@ -3,6 +3,7 @@
 // - POST /api/recommend { mode: "ingredients"|"food", text, profile, today } → 식약처 레시피 3개
 // - POST /api/convert   { recipeId 또는 food, stage: 1|2|3, profile, today } → 바뀐 레시피 JSON
 import { STAGES } from "./rules.js";
+import { AGE_KEYS } from "./nutrition.js";
 import { checkStage } from "./safety.js";
 import { checkRecipe, ACTIONS, HEAT_ACTIONS, HEATS } from "./quality.js";
 import { household, normalizeUnits, stepUnits } from "./measure.js";
@@ -11,7 +12,7 @@ import { repairRecipe } from "./repair.js";
 import { recommend, findRecipe, cleanFood } from "./recommend.js";
 
 // 프롬프트·규칙을 바꾸면 이 값을 올려서 예전 저장 결과를 쓰지 않게 한다.
-const CACHE_VERSION = "v20-2026-12-01"; // v5: 단계별 구조(동작·불·시간·재료), 품질 검사, AI 검수, 집 계량
+const CACHE_VERSION = "v21-2026-12-01"; // v5: 단계별 구조(동작·불·시간·재료), 품질 검사, AI 검수, 집 계량
 
 // AI 한 번 부를 때 기다리는 최대 시간. 어르신이 오래 기다리지 않도록.
 const TIMEOUT_MS = 25000;
@@ -144,7 +145,7 @@ const TODAY = ["indigestion", "sleep"];
 function cleanProfile(p = {}) {
   return {
     sex: p.sex === "m" ? "m" : "f",
-    age: p.age === "65-74" ? "65-74" : "75+",
+    age: AGE_KEYS.includes(p.age) ? p.age : p.age === "65-74" ? "65-74" : "75-84",
     conditions: (Array.isArray(p.conditions) ? p.conditions : []).filter((c) => CONDITIONS.includes(c)),
     stage: [1, 2, 3].includes(Number(p.stage)) ? Number(p.stage) : 1,
   };
