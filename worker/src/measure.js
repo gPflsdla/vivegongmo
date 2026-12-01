@@ -25,6 +25,7 @@ const PIECES = [
   [/두부/, 300, "모"],
   [/메추리알/, 10, "개"],
   [/달걀|계란/, 50, "개"],
+  [/단호박|늙은호박/, 800, "통"],
   [/애호박|호박/, 300, "개"],
   [/양파/, 200, "개"],
   [/감자/, 150, "개"],
@@ -144,6 +145,10 @@ export function normalizeUnits(text = "") {
     .replace(new RegExp(`(^|[^밥찻])${NUM}\\s*숟가락`, "g"), "$1$2밥숟가락")
     .replace(new RegExp(`${NUM}\\s*컵`, "g"), (m, n) => (/종이/.test(m) ? m : `${n}종이컵`))
     .replace(/종이종이컵/g, "종이컵")
+    .replace(/(\d+)\s*종이컵\s*반/g, "$1과 1/2종이컵")
+    .replace(/(\d+)\s*(밥|찻)숟가락\s*반/g, "$1과 1/2$2숟가락")
+    .replace(/반\s*종이컵/g, "1/2종이컵")
+    .replace(/(밥|찻)숟가락\s*반/g, "1/2$1숟가락")
     .replace(/\s+/g, " ")
     .trim();
 }
@@ -157,4 +162,12 @@ export function toMl(amount = "") {
   if (m[4]) v = v / Number(m[4]);
   if (m[2]) v += Number(m[2]) / Number(m[3]);
   return v * (m[5] === "종이컵" ? CUP_ML : m[5] === "밥숟가락" ? SPOON_ML : 5);
+}
+
+// 과정 글 속 "물 30g", "우유 100ml"처럼 무게로 적힌 액체를 집 계량으로
+export function stepUnits(text = "") {
+  return String(text).replace(/(물|육수|우유|두유|다시마물|멸치육수)\s*(\d+(?:\.\d+)?)\s*(g|ml|mL|cc)(?![a-zA-Z])/g, (m, n, v, u) => {
+    const h = household(n, `${v}${u}`);
+    return h.startsWith(`${v}`) ? m : `${n} ${h.replace(/\s*\(.*\)$/, "")}`;
+  }).replace(/\((\d+(?:\.\d+)?)\s*(g|ml|mL)\)/g, "");
 }

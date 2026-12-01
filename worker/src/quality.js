@@ -10,12 +10,17 @@ export const HEATS = ["센불", "중불", "중약불", "약불"];
 
 // 같은 재료를 다르게 부르는 말
 const SYN = { 계란: "달걀", 흑임자: "검은깨", 검정깨: "검은깨", 쇠고기: "소고기", 녹말: "전분", 녹말가루: "전분", 감자전분: "전분", 물전분: "전분", 전분물: "전분", 브로컬리: "브로콜리", 샐러리: "셀러리", 올리브오일: "올리브유", 후춧가루: "후추", 흰후추: "후추", 정종: "청주", 진간장: "간장" };
-const PREFIX = /^(다진|으깬|불린|삶은|데친|곱게간|간|채썬|썬|볶은|익힌|저염|국산|생)/;
+// 손질 상태를 나타내는 앞말은 띄어 쓴 경우에만 뗀다 ("간 깨"의 '간'은 떼지만 "간장"의 '간'은 그대로)
+const PREFIX = /^(다진|으깬|불린|삶은|데친|곱게\s*간|간|채\s*썬|썬|볶은|익힌|국산|생|부순|마른)\s+/;
 export function norm(s) {
-  const n = String(s).replace(/\s/g, "").replace(/\(.*?\)/g, "").replace(PREFIX, "");
+  const n = String(s).replace(/\(.*?\)/g, "").trim().replace(PREFIX, "").replace(/^저염/, "").replace(/\s/g, "");
   return SYN[n] || n;
 }
 export function same(a, b) {
+  const ra = String(a).replace(/\s/g, "");
+  const rb = String(b).replace(/\s/g, "");
+  if (ra && ra === rb) return true;
+  if (Math.min(ra.length, rb.length) >= 2 && (ra.includes(rb) || rb.includes(ra))) return true;
   const x = norm(a);
   const y = norm(b);
   if (!x || !y) return false;

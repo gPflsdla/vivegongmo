@@ -5,11 +5,11 @@
 import { STAGES } from "./rules.js";
 import { checkStage } from "./safety.js";
 import { checkRecipe, ACTIONS, HEAT_ACTIONS, HEATS } from "./quality.js";
-import { household, normalizeUnits } from "./measure.js";
+import { household, normalizeUnits, stepUnits } from "./measure.js";
 import { recommend, findRecipe } from "./recommend.js";
 
 // 프롬프트·규칙을 바꾸면 이 값을 올려서 예전 저장 결과를 쓰지 않게 한다.
-const CACHE_VERSION = "v6-2026-12-01"; // v5: 단계별 구조(동작·불·시간·재료), 품질 검사, AI 검수, 집 계량
+const CACHE_VERSION = "v7-2026-12-01"; // v5: 단계별 구조(동작·불·시간·재료), 품질 검사, AI 검수, 집 계량
 
 // AI 한 번 부를 때 기다리는 최대 시간. 어르신이 오래 기다리지 않도록.
 const TIMEOUT_MS = 25000;
@@ -207,7 +207,7 @@ const ACTION_WORDS = [
 ];
 export function cleanStep(x) {
   const str = (v) => (typeof v === "string" ? v.trim() : "");
-  const text = normalizeUnits(typeof x === "string" ? x.trim() : str(x?.text));
+  const text = stepUnits(normalizeUnits(typeof x === "string" ? x.trim() : str(x?.text)));
   let action = str(x?.action);
   if (!ACTIONS.includes(action)) {
     // 글에서 마지막에 나오는 동작이 그 단계의 주된 일 ("볶은 뒤 물을 넣고 갈아요" → 갈기)
