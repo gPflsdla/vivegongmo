@@ -398,7 +398,7 @@ function bars(p) {
     el("span", { class: "bar" }, el("span", { style: `width:${Math.max(4, Math.min(100, v ?? 0))}%` })),
     el("b", {}, v == null ? "-" : `${v}%`),
   ];
-  return el("div", { class: "bars", role: "img", "aria-label": `한 끼 기준 열량 ${p.kcal}%, 단백질 ${p.protein}%, 나트륨 ${p.sodium}%` },
+  return el("div", { class: "bars", role: "img", "aria-label": `한 끼 기준 열량 ${p.kcal ?? "정보 없음"}%, 단백질 ${p.protein ?? "정보 없음"}%, 나트륨 ${p.sodium ?? "정보 없음"}%`.replace(/정보 없음%/g, "정보 없음") },
     ...row("열량", p.kcal), ...row("단백질", p.protein), ...row("나트륨", p.sodium));
 }
 // 재료 칩: 그림 + 이름 + 1인분 양을 바로 보여 준다 (누르지 않아도 보이게)

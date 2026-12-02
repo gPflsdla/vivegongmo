@@ -30,13 +30,17 @@ function dropJosa(w) {
   return w.replace(JOSA, "") || w;
 }
 export function parseWords(text) {
-  return String(text || "")
-    .replace(/[.,!?~·]/g, " ")
+  const words = String(text || "")
+    .replace(/[^\p{Script=Hangul}A-Za-z0-9\s]/gu, " ") // 그림 글자(🥚)·문장부호 빼기
+    .replace(/\d+\s*(모|개|알|장|줌|봉지|봉|팩|통|단|쪽|g|kg|그램|키로|근|마리|포기|공기|컵|숟가락)?/g, " ") // "두부 2모" → "두부"
     .split(/\s+/)
     .map(dropJosa)
     .map((w) => w.replace(/(있어요|있어|있다)$/u, ""))
     .map((w) => SYNONYMS[w] || w)
-    .filter((w) => w.length >= 1 && !/^(그리고|또|집에|냉장고에|냉장고|재료|있어요|있어|좀|조금|다|요)$/.test(w));
+    .filter((w) => w.length >= 1 && !/^(그리고|또|집에|냉장고에|냉장고|재료|있어요|있어|좀|조금|다|요|다진|삶은|데친|썬|말린|익힌|볶은|구운|찐|생|냉동|남은)$/.test(w));
+  // "돼지 고기" → "돼지고기"와 "고기"가 함께 남지 않게: 다른 단어에 들어 있는 짧은 단어는 뺀다
+  // (단, "파"와 "양파"처럼 다른 재료는 둘 다 둔다)
+  return [...new Set(words)].filter((w, i, a) => !a.some((o) => o !== w && o.endsWith(w) && !(NOT_SAME[w] || []).includes(o)));
 }
 
 // 한 글자 재료("파", "무")는 이름 끝이 같을 때만 같은 재료로 본다. 단, "양파"는 "파"가 아니다.

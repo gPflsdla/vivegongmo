@@ -20,6 +20,13 @@ t("'전'으로 찾으면 전복죽이 아님", !first("food", "전").includes("�
 t("'생선구이'도 결과가 있음", first("food", "생선구이") !== "");
 t("모르는 말(ㅁㄴㅇㄹ)은 재료로 안 봄", recommend({ mode: "ingredients", text: "ㅁㄴㅇㄹ", profile: P, today: [] }).unknown.includes("ㅁㄴㅇㄹ"));
 
+t("'두부 2모' → 두부 (숫자·단위 빼기)", words("두부 2모") === "두부");
+t("'두부🥚 계란' → 두부,달걀 (그림 글자 빼기)", words("두부🥚 계란") === "두부,달걀");
+t("'다진 마늘' → 마늘", words("다진 마늘") === "마늘");
+t("'파 양파'는 둘 다 남음", words("파 양파") === "파,양파");
+const { energyShare } = await import("../worker/src/nutrition.js");
+t("탄단지 비율은 탄단지끼리 (열량 숫자가 엉터리여도)", energyShare({ kcal: 277, carb_g: 5, protein_g: 5, fat_g: 1 }).carb === 41);
+
 // 변환 검사
 const { checkStage } = await import("../worker/src/safety.js");
 const { checkRecipe } = await import("../worker/src/quality.js");

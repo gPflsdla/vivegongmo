@@ -35,10 +35,14 @@ export function mealPercent(n, profile) {
 
 // 열량 중 탄수화물·지방이 차지하는 비율(%)
 export function energyShare(n) {
-  if (!n.kcal) return { carb: null, fat: null };
+  // 식약처 데이터 중 82개는 열량과 탄단지 숫자의 단위가 달라(열량 277kcal인데 탄단지로 계산하면 55kcal)
+  // 열량으로 나누면 비율이 엉터리가 된다. 그래서 탄단지끼리의 비율로 계산한다.
+  const c = (n.carb_g || 0) * 4, p = (n.protein_g || 0) * 4, f = (n.fat_g || 0) * 9;
+  const sum = c + p + f;
+  if (!sum) return { carb: null, fat: null };
   return {
-    carb: n.carb_g == null ? null : Math.round(((n.carb_g * 4) / n.kcal) * 100),
-    fat: n.fat_g == null ? null : Math.round(((n.fat_g * 9) / n.kcal) * 100),
+    carb: n.carb_g == null ? null : Math.round((c / sum) * 100),
+    fat: n.fat_g == null ? null : Math.round((f / sum) * 100),
   };
 }
 
