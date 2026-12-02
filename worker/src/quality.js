@@ -121,6 +121,11 @@ export function checkRecipe(recipe, original = null) {
     if (w.length >= 2 && recipe.ingredients.some((i) => same(i.name, w))) add(`요약에는 '${m[0]}'라고 했는데 '${w}'이(가) 재료에 그대로 있어. 정말 바꿨으면 재료와 과정에서 빼고, 아니면 요약을 고쳐.`);
   }
 
+  // 요약에 "간장을 줄이고"라고 했는데 간장이 재료에 아예 없으면 사실과 다른 말
+  for (const m of String(recipe.summary || "").matchAll(/(간장|소금|설탕|기름|참기름|된장|고추장|물엿|꿀)(?:과|와|을|를|은|는|도)?\s*(?:[가-힣]+(?:과|와)\s*)?(?:양을\s*)?줄/g)) {
+    if (!recipe.ingredients.some((i) => i.name.includes(m[1]))) add(`요약에 '${m[1]}'을(를) 줄였다고 했는데 재료에 '${m[1]}'이(가) 없어. 실제로 줄인 재료 이름으로 요약을 고쳐.`);
+  }
+
   // 물·육수·우유를 나눠 쓸 때, 단계마다 적은 양의 합이 재료 칸의 양과 맞는지
   for (const i of ings) {
     if (!/^(물|육수|우유|두유|다시마물|멸치육수)$/.test(norm(i.name))) continue;

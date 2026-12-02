@@ -14,6 +14,15 @@ export function repairRecipe(recipe, original) {
     .replace(/\s+/g, " ")
     .trim();
 
+  // 1-1) 자주 나오는 말 실수 바로잡기: "만들어여" → "만들어요", "물을 부고" → "물을 붓고"
+  const fix = (t) => String(t)
+    .replace(/([어아해워])여([.!,\s]|$)/g, "$1요$2")
+    .replace(/(물|육수|국물|소스)(을|를) 부고/g, "$1$2 붓고")
+    .replace(/요요([.!]|$)/g, "요$1");
+  recipe.steps = recipe.steps.map((s) => ({ ...s, text: fix(s.text) }));
+  recipe.summary = fix(recipe.summary || "");
+  recipe.cautions = (recipe.cautions || []).map(fix);
+
   // 2) 하나 마나 한 손질 문구 지우기
   for (const i of recipe.ingredients) if (FILLER_PREP.test(String(i.prep || "").trim())) i.prep = "";
 
