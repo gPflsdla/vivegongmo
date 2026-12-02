@@ -555,12 +555,18 @@ function renderStep() {
   $("#cook-uses-wrap").hidden = used.length === 0;
   const stepAmount = (x) => {
     const n = x.name.replace(/\s/g, "");
-    const m = st.text.replace(/\s+/g, " ").match(new RegExp(`${x.name.replace(/\s/g, "\\s?")}\\s*((?:\\d+(?:\\s*[과와]\\s*)?)?\\d*\\/?\\d+\\s*(?:종이컵|밥숟가락|찻숟가락|꼬집|개|모|줌|쪽))`));
+    // 재료 이름에 괄호 같은 특수 문자가 있어도 깨지지 않게 (예: "소고기(양지)")
+    const pat = x.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s?");
+    const m = st.text.replace(/\s+/g, " ").match(new RegExp(`${pat}\\s*((?:\\d+(?:\\s*[과와]\\s*)?)?\\d*\\/?\\d+\\s*(?:종이컵|밥숟가락|찻숟가락|꼬집|개|모|줌|쪽))`));
     if (m) return m[1];
-    const times = steps.filter((_, k) => { const t = stepOf(k); return t.uses.some((u) => u.replace(/\s/g, "") === n) || t.text.replace(/\s/g, "").includes(n); }).length;
-    // 물·양념처럼 조금씩 나눠 붓는 것만 '나눠 써요'. 단호박처럼 한 번 손질해 계속 쓰는 재료는 전체 양 그대로
+    const usedAt = steps.map((_, k) => { const t = stepOf(k); return t.uses.some((u) => u.replace(/\s/g, "") === n) || t.text.replace(/\s/g, "").includes(n); });
+    const times = usedAt.filter(Boolean).length;
+    // 물·양념처럼 조금씩 나눠 붓는 것만 '나눠 써요'
     const splittable = /물|육수|우유|두유|소금|간장|설탕|기름|식초|가루|장$/.test(n);
-    return times > 1 && splittable ? `${x.amount ? x.amount.replace(/\s*\(.*\)$/, "") + " 중 " : ""}나눠 써요` : x.amount;
+    if (times > 1 && splittable) return `${x.amount ? x.amount.replace(/\s*\(.*\)$/, "") + " 중 " : ""}나눠 써요`;
+    // 양파처럼 한 번 손질해 뒤에서 또 쓰는 재료는 처음 나올 때만 양을 보이고, 뒤에서는 '손질해 둔 것' (양을 또 넣으라는 걸로 오해하지 않게)
+    if (times > 1 && usedAt.indexOf(true) < i) return "손질해 둔 것";
+    return x.amount;
   };
   $("#cook-uses").replaceChildren(...used.map((x) => {
     const a = stepAmount(x);
@@ -705,6 +711,11 @@ function forEar(text) {
     .replace(/(\d+)\/(\d+)/g, (m, a, b) => `${b}분의 ${a} `)
     .replace(/0\.5\s*(cm|센티미터)(\s*크기)?/g, "새끼손톱 반만 한 크기")
     .replace(/(\d+(?:\.\d+)?)\s*cm/g, "$1센티미터")
+    .replace(/(\d+(?:\.\d+)?)\s*mm/g, "$1밀리미터")
+    .replace(/(\d+(?:\.\d+)?)\s*(mL|ml)\b/g, "$1밀리리터")
+    .replace(/(\d+(?:\.\d+)?)\s*kg\b/g, "$1킬로그램")
+    .replace(/(\d+(?:\.\d+)?)\s*g\b/g, "$1그램")
+    .replace(/(\d+)\s*(도|℃|°C)/g, "$1도")
     .replace(/\s+/g, " ")
     .trim();
 }
