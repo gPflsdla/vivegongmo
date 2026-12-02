@@ -53,8 +53,9 @@ export function checkStage(recipe, stageNo) {
       if (!ok) add(`'${eun(n)}' 마르고 질긴 재료야. 물에 불린 뒤 ${stageNo === 3 ? "곱게 갈아" : "잘게 다져"} 줘.`,
         `${eun(n)} 물에 충분히 불린 뒤 ${stageNo === 3 ? "곱게 갈아서" : "잘게 다져서"} 드세요.`);
     }
-    // 떡·곤약: 쫄깃해서 잇몸·혀로는 으깨기 어렵다 (2·3단계)
-    if (stageNo >= 2 && STICKY.test(n.replace(/\s/g, "")) && !CRUSHED.test(ctx)) {
+    // 떡·곤약: 쫄깃해서 잇몸·혀로는 으깨기 어렵다 (2·3단계). 라이스페이퍼·만두피 같은 얇은 피는 으깰 수가 없으니 늘 검사
+    const WRAPPER = /라이스페이퍼|라이스페퍼|월남쌈|만두피|춘권피|찹쌀피/;
+    if (stageNo >= 2 && STICKY.test(n.replace(/\s/g, "")) && (WRAPPER.test(n) || !CRUSHED.test(ctx))) {
       add(`'${eun(n)}' 쫄깃해서 잇몸이나 혀로 으깨기 어려워. 빼거나 다른 재료로 바꿔 줘.`,
         `${eun(n)} 쫄깃해서 목에 걸리기 쉬워요. 빼고 드시는 게 좋아요.`);
     }

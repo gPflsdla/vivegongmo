@@ -20,5 +20,15 @@ t("'전'으로 찾으면 전복죽이 아님", !first("food", "전").includes("�
 t("'생선구이'도 결과가 있음", first("food", "생선구이") !== "");
 t("모르는 말(ㅁㄴㅇㄹ)은 재료로 안 봄", recommend({ mode: "ingredients", text: "ㅁㄴㅇㄹ", profile: P, today: [] }).unknown.includes("ㅁㄴㅇㄹ"));
 
+// 변환 검사
+const { checkStage } = await import("../worker/src/safety.js");
+const { checkRecipe } = await import("../worker/src/quality.js");
+const wrap = { title: "꽃밥", summary: "질긴 라이스페이퍼 대신 두부를 썼어요.", ingredients: [{ name: "라이스페이퍼", amount: "2장", prep: "" }, { name: "고구마", amount: "1/4개 (50g)", prep: "" }], steps: ["으깬 고구마를 라이스페이퍼에 올려 말아요."], cautions: [] };
+t("잇몸 단계에서 라이스페이퍼는 '으깬' 말이 옆에 있어도 걸림", checkStage(wrap, 2).some((p) => p.why.includes("라이스페이퍼")));
+const wrap2 = { ...wrap, steps: [{ text: "으깬 고구마를 라이스페이퍼에 올려 말아요.", action: "담기", heat: "", minutes: null, uses: ["고구마", "라이스페이퍼"] }] };
+t("요약에 '라이스페이퍼 대신'인데 재료에 남으면 걸림", checkRecipe(wrap2, null).some((x) => x.includes("요약에는")));
+const oven = { ...wrap2, summary: "", steps: [{ text: "오븐에 넣고 중불에서 15분 구워요.", action: "굽기", heat: "중불", minutes: 15, uses: ["고구마"] }] };
+t("오븐에 '중불'을 쓰면 걸림", checkRecipe(oven, null).some((x) => x.includes("오븐")));
+
 console.log(bad ? `${bad}개 실패` : "모두 통과");
 process.exit(bad ? 1 : 0);

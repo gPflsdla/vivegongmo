@@ -12,7 +12,7 @@ import { repairRecipe } from "./repair.js";
 import { recommend, findRecipe, cleanFood } from "./recommend.js";
 
 // 프롬프트·규칙을 바꾸면 이 값을 올려서 예전 저장 결과를 쓰지 않게 한다.
-const CACHE_VERSION = "v22-2026-12-02"; // v5: 단계별 구조(동작·불·시간·재료), 품질 검사, AI 검수, 집 계량
+const CACHE_VERSION = "v23-2026-12-02"; // v5: 단계별 구조(동작·불·시간·재료), 품질 검사, AI 검수, 집 계량
 
 // AI 한 번 부를 때 기다리는 최대 시간. 어르신이 오래 기다리지 않도록.
 const TIMEOUT_MS = 25000;
