@@ -12,7 +12,7 @@ import { repairRecipe } from "./repair.js";
 import { recommend, findRecipe, cleanFood } from "./recommend.js";
 
 // 프롬프트·규칙을 바꾸면 이 값을 올려서 예전 저장 결과를 쓰지 않게 한다.
-const CACHE_VERSION = "v24-2026-12-02"; // v5: 단계별 구조(동작·불·시간·재료), 품질 검사, AI 검수, 집 계량
+const CACHE_VERSION = "v25-2026-12-02"; // v5: 단계별 구조(동작·불·시간·재료), 품질 검사, AI 검수, 집 계량
 
 // AI 한 번 부를 때 기다리는 최대 시간. 어르신이 오래 기다리지 않도록.
 const TIMEOUT_MS = 25000;
@@ -315,7 +315,12 @@ export function cleanRecipe(r) {
   }
   if (steps.length > 10) throw new FormatError("조리 단계가 너무 많아요. 비슷한 단계를 합쳐서 8개 이하로 줄여.");
   // "넣어셔", "익혀셔요"처럼 잘못된 말끝 (#6)
-  if ([...steps.map((x) => x.text), ...cautions, str(r.summary)].some((t) => (/[^드]셔요?(?=[\s.!,]|$)/.test(t) || /[어아여]용[.!]?$/.test(t)) || /오타|맞춤법/.test(t))) {
+  // 말끝 실수는 다시 받지 않고 코드로 고친다 (다시 받아도 또 틀려서 변환이 통째로 실패한 적이 있음: 콩가루 쑥 다쿠아즈)
+  const tone = (t) => String(t).replace(/([^드\s])셔요(?=[\s.!,]|$)/g, "$1요").replace(/([^드\s])셔(?=[\s.!,]|$)/g, "$1서").replace(/([어아여])용([.!]?)$/g, "$1요$2");
+  for (const x of steps) x.text = tone(x.text);
+  for (let k = 0; k < cautions.length; k++) cautions[k] = tone(cautions[k]);
+  if (typeof r.summary === "string") r.summary = tone(r.summary);
+  if ([...steps.map((x) => x.text), ...cautions, str(r.summary)].some((t) => /오타|맞춤법/.test(t))) {
     throw new FormatError("문장 끝 말투가 어색해요.");
   }
   if (ingredients.some((i) => looksLikePrep(i.name))) {

@@ -56,5 +56,14 @@ const mis = { title: "x", ingredients: [{ name: "두부", amount: "1/2모 (160g)
 repairRecipe(mis, null);
 t("한 번만 쓰는 재료(두부)의 과정 글 양을 재료 칸에 맞춤", mis.steps[0].text.startsWith("두부 1/2모"));
 
+// 쓰는 재료(uses)를 과정 글에 맞추기, 같은 재료 다른 이름, 기름 상한
+const u = { title: "x", ingredients: [{ name: "소고기", amount: "손바닥 크기 1장 (100g)", prep: "" }, { name: "녹말가루", amount: "1찻숟가락 (3g)", prep: "" }, { name: "식용유", amount: "4밥숟가락 (60g)", prep: "" }],
+  steps: [{ text: "전분과 물을 섞어요.", uses: ["소고기"] }, { text: "팬에 식용유 4밥숟가락을 둘러요.", uses: [] }, { text: "익힌 재료를 그릇에 담아요.", uses: ["소고기"] }] };
+repairRecipe(u, null);
+t("글에 '전분'이면 재료 칸 이름 '녹말가루'로", u.steps[0].text.startsWith("녹말가루와"));
+t("글에 나온 재료만 쓰는 재료로 (복사된 '소고기' 빠짐)", u.steps[0].uses.join() === "녹말가루");
+t("글에 재료 이름이 없으면 AI 목록 그대로", u.steps[2].uses.join() === "소고기");
+t("기름 60g → 1밥숟가락(15g), 과정 글도", /15g/.test(u.ingredients[2].amount) && u.steps[1].text.includes("식용유 1밥숟가락"));
+
 console.log(bad ? `${bad}개 실패` : "모두 통과");
 process.exit(bad ? 1 : 0);

@@ -40,6 +40,17 @@ export function repairRecipe(recipe, original) {
     else if (/후추|후춧가루|깨/.test(i.name)) i.amount = "1꼬집";
   }
 
+  // 3-1) 기름은 1인분에 1밥숟가락(15g)이면 충분하다. 원래 레시피가 튀김용·여러 인분이라 기름이 너무 많으면 줄인다
+  for (const i of recipe.ingredients) {
+    if (!/기름|식용유|오일|올리브유|포도씨유|카놀라유|현미유|버터/.test(i.name)) continue;
+    const g = Number((String(i.amount).match(/\(\s*([\d.]+)\s*(?:g|mL|ml)\s*\)/) || [])[1]);
+    if (!(g > 15)) continue;
+    const old = String(i.amount).replace(/\s*\(.*\)\s*$/, "");
+    i.amount = household(i.name, "15g");
+    const now = String(i.amount).replace(/\s*\(.*\)\s*$/, "");
+    recipe.steps = recipe.steps.map((s) => ({ ...s, text: s.text.split(`${i.name} ${old}`).join(`${i.name} ${now}`) }));
+  }
+
   // 4) 한 번만 쓰는 재료인데 과정 글의 양이 재료 칸과 다르면 재료 칸 양으로 맞춘다 (물·양념처럼 나눠 쓰는 건 제외)
   const AMT = "(\\d+(?:\\s*[과와]\\s*\\d+\\/\\d+)?(?:\\/\\d+)?\\s*(?:모|개|줌|장|종이컵|밥숟가락|찻숟가락|조각|토막|꼬집|대|쪽|마리|가닥|공기))";
   for (const ing of recipe.ingredients) {
@@ -53,17 +64,37 @@ export function repairRecipe(recipe, original) {
     where[0].text = where[0].text.replace(re, (m, a) => (a.replace(/\s/g, "") === want.replace(/\s/g, "") ? m : `${ing.name} ${want}`));
   }
 
-  // 5) 과정 글에 나오는 재료가 그 단계 '쓰는 재료'에 빠져 있으면 넣는다 (요리 화면에 그 단계 양이 보이도록)
-  for (const s of recipe.steps) {
-    const t = s.text.replace(/\s/g, "");
-    const uses = new Set(s.uses || []);
-    for (const ing of recipe.ingredients) {
-      const name = ing.name.replace(/\s/g, "");
-      if ([...uses].some((u) => u === ing.name)) continue;
-      const appears = name.length >= 2 ? t.includes(name) : new RegExp(`(^|[\\s,])${name}(\\s|을|를|이|과|와|에|\\d|$)`).test(s.text);
-      if (appears) uses.add(ing.name);
+  // 4-1) 같은 재료를 다른 이름으로 쓴 경우 과정 글을 재료 칸 이름으로 ("전분" ↔ 재료 칸 "녹말가루")
+  const SAME_THING = [["전분", "녹말가루", "녹말", "감자전분", "옥수수전분"], ["후추", "후춧가루"], ["간장", "저염간장", "진간장", "양조간장"], ["깨", "참깨", "통깨"], ["달걀", "계란"]];
+  const names = recipe.ingredients.map((i) => i.name);
+  for (const group of SAME_THING) {
+    const inList = group.find((g) => names.includes(g));
+    if (!inList) continue;
+    for (const other of group) {
+      if (other === inList || names.includes(other) || inList.includes(other) && other.length < 2) continue;
+      const re = new RegExp(`(^|[^가-힣])${other}(을|를|이|가|과|와|은|는|도)?(?=[,.\\s]|$)`, "g");
+      const c = inList.charCodeAt(inList.length - 1) - 0xac00;
+      const has = c >= 0 && c < 11172 && c % 28 !== 0;
+      const pick = { 을: has ? "을" : "를", 를: has ? "을" : "를", 이: has ? "이" : "가", 가: has ? "이" : "가", 과: has ? "과" : "와", 와: has ? "과" : "와", 은: has ? "은" : "는", 는: has ? "은" : "는", 도: "도" };
+      recipe.steps = recipe.steps.map((s) => ({ ...s, text: s.text.replace(re, (m, pre, j) => `${pre}${inList}${j ? pick[j] : ""}`) }));
     }
-    s.uses = [...uses];
+  }
+
+  // 5) 그 단계 '쓰는 재료'를 과정 글에 맞춘다 (요리 화면에 그 단계 재료와 양이 보이므로)
+  //    AI가 앞 단계 목록을 그대로 복사해 엉뚱한 재료를 보여 주는 일이 잦았다(66개 중 20건).
+  //    글에 재료 이름이 하나라도 나오면 글에 나온 재료만 남기고, 이름이 하나도 없으면("익힌 재료를 담아요") AI 목록을 둔다.
+  const appearsIn = (text, ingName) => {
+    const t = text.replace(/\s/g, "");
+    const name = ingName.replace(/\s/g, "");
+    if (name.length >= 2 && t.includes(name)) return true;
+    const last = ingName.trim().split(/\s+/).pop(); // "소고기 불고기감" → 글에는 "소고기"
+    const base = ingName.replace(/^(다진|간|불린|삶은|데친|저염|국|양조|진)\s*/, "");
+    for (const w of [last, base]) if (w && w.length >= 2 && w !== name && t.includes(w.replace(/\s/g, ""))) return true;
+    return name.length < 2 && new RegExp(`(^|[\\s,])${name}(\\s|을|를|이|과|와|에|\\d|$)`).test(text);
+  };
+  for (const s of recipe.steps) {
+    const named = recipe.ingredients.filter((ing) => appearsIn(s.text, ing.name)).map((i) => i.name);
+    s.uses = named.length ? named : (s.uses || []).filter((u) => recipe.ingredients.some((i) => i.name === u));
   }
   return recipe;
 }
