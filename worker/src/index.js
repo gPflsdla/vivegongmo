@@ -12,7 +12,9 @@ import { repairRecipe } from "./repair.js";
 import { recommend, findRecipe, cleanFood } from "./recommend.js";
 
 // 프롬프트·규칙을 바꾸면 이 값을 올려서 예전 저장 결과를 쓰지 않게 한다.
-const CACHE_VERSION = "v26-2026-12-02"; // v5: 단계별 구조(동작·불·시간·재료), 품질 검사, AI 검수, 집 계량
+const CACHE_VERSION = "v26-2026-12-02";
+// AI가 안 될 때 꺼내 쓸 예전 저장 결과 (최근 것부터)
+const OLD_VERSIONS = ["v25-2026-12-02", "v24-2026-12-02", "v23-2026-12-02", "v22-2026-12-02", "v21-2026-12-01", "v20-2026-12-01", "v19-2026-12-01", "v18-2026-12-01", "v14-2026-12-01", "v8-2026-12-01"]; // v5: 단계별 구조(동작·불·시간·재료), 품질 검사, AI 검수, 집 계량
 
 // AI 한 번 부를 때 기다리는 최대 시간. 어르신이 오래 기다리지 않도록.
 const TIMEOUT_MS = 25000;
@@ -54,11 +56,13 @@ export default {
     const stage = STAGES[body.stage];
     if (!food || !stage) return json({ error: "음식 이름과 단계(1~3)를 보내 주세요." }, 400);
 
+    let cacheKeyTail = "";
     try {
       // 같은 음식·단계·몸 상태는 저장해 둔 결과를 바로 돌려준다. (#9 무료 한도·속도)
       const who = [...profile.conditions, ...today].sort().join(",") || "-";
       const what = recipe ? `r${recipe.id}` : food.replace(/\s+/g, "");
-      const cacheKey = `${CACHE_VERSION}:${Number(body.stage)}:${what}:${who}`;
+      cacheKeyTail = `${Number(body.stage)}:${what}:${who}`;
+      const cacheKey = `${CACHE_VERSION}:${cacheKeyTail}`;
       const cached = env.CACHE ? await env.CACHE.get(cacheKey, "json") : null;
       if (cached) return json({ ...cached, cached: true });
 
@@ -132,9 +136,20 @@ export default {
         model: result.model,
         source: recipe ? { id: recipe.id, name: recipe.name, nutrition: recipe.nutrition, tip: recipe.tip } : null,
       };
-      if (env.CACHE) await env.CACHE.put(cacheKey, JSON.stringify(out), { expirationTtl: 60 * 60 * 24 * 30 });
+      if (env.CACHE) {
+        await env.CACHE.put(cacheKey, JSON.stringify(out), { expirationTtl: 60 * 60 * 24 * 30 });
+        // 버전과 상관없는 '마지막 성공' 사본: AI가 바쁘거나 무료 한도를 다 썼을 때 대신 보여 준다
+        await env.CACHE.put(`last:${cacheKey.split(":").slice(1).join(":")}`, JSON.stringify(out), { expirationTtl: 60 * 60 * 24 * 60 });
+      }
       return json({ ...out, cached: false });
     } catch (err) {
+      // AI가 바쁘거나(503) 한도를 넘었으면(429), 예전에 같은 음식·단계·몸 상태로 바꿔 둔 결과라도 돌려준다
+      if (env.CACHE && cacheKeyTail) {
+        for (const key of [`last:${cacheKeyTail}`, ...OLD_VERSIONS.map((v) => `${v}:${cacheKeyTail}`)]) {
+          const old = await env.CACHE.get(key, "json").catch(() => null);
+          if (old) return json({ ...old, cached: true, stale: true });
+        }
+      }
       return json({ error: `AI 변환 중 오류: ${err.message}` }, 502);
     }
   },
