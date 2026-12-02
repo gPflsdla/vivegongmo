@@ -35,7 +35,7 @@
       <!-- 0. 첫 화면 -->
       <section class="screen intro" data-screen="intro" hidden>
         <header class="top">
-          <a href="/" class="logo-link" data-home-logo aria-label="내가 만든 레시피 보기"><img class="logo" src="/icons/logo.svg" alt="이로운 밥상" width="151" height="40" /></a>
+          <a href="/" class="logo-link" data-home-logo aria-label="이로운 밥상 처음 화면으로"><img class="logo" src="/icons/logo.svg" alt="이로운 밥상" width="151" height="40" /></a>
           <span class="hand">오늘도 맛있게!</span>
         </header>
         <div class="hero art-box mint">
@@ -51,6 +51,7 @@
           <li>한 단계씩 크게 보여 주고 읽어 드려요</li>
         </ul>
         <button class="btn primary big" id="intro-start">시작하기</button>
+        <button class="btn outline" id="intro-reset" hidden>내 정보 처음부터 다시 정하기</button>
         <p class="fine center">농촌진흥청 조리 기준 · 식약처 레시피 1,156개</p>
       </section>
 
@@ -92,7 +93,7 @@
       <!-- 2. 홈 -->
       <section class="screen" data-screen="home" hidden>
         <header class="top">
-          <a href="/" class="logo-link" data-home-logo aria-label="내가 만든 레시피 보기"><img class="logo" src="/icons/logo.svg" alt="이로운 밥상" width="151" height="40" /></a>
+          <a href="/" class="logo-link" data-home-logo aria-label="이로운 밥상 처음 화면으로"><img class="logo" src="/icons/logo.svg" alt="이로운 밥상" width="151" height="40" /></a>
           <button class="pill" id="stage-badge">내 정보 ›</button>
         </header>
         <span class="hello"><span id="hello">좋은 아침이에요</span><i class="sun"></i></span>
@@ -127,7 +128,11 @@
           <button type="button" class="chip" data-mode="ingredients" aria-pressed="false">재료로</button>
         </div>
 
-        <h2>자주 찾는 메뉴</h2>
+        <div class="row-head">
+          <h2 id="menu-title">내가 만든 메뉴</h2>
+          <button type="button" class="link-btn" id="my-all" hidden>전체 보기 ›</button>
+        </div>
+        <p class="fine" id="menu-empty" hidden>아직 만든 메뉴가 없어요. 이런 메뉴부터 해 보세요.</p>
         <div class="menu-row" id="menu-row"></div>
 
         <section class="card me" aria-labelledby="me-title">
@@ -181,7 +186,7 @@
 
       <!-- 4b. 내가 만든 레시피 (이 기기에만 저장, 서버로 보내지 않음) -->
       <section class="screen" data-screen="my" hidden>
-        <button class="back" data-go="home">처음 화면으로</button>
+        <button class="back" data-go="home">돌아가기</button>
         <h1 class="title">내가 만든<br />레시피</h1>
         <p class="sub" id="my-sub">이 휴대폰에 저장된 레시피예요. 누르면 바로 다시 볼 수 있어요.</p>
         <div id="my-list" class="my-list"></div>

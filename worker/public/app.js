@@ -77,7 +77,7 @@ window.addEventListener("popstate", () => {
     else if (cur === "prep") prepBack();
     else if (cur === "my") openHome();
     else if (cur === "wait") { state.abort?.abort(); openHome(); }
-    else if (cur === "setup") (state.profile ? openHome() : show("intro"));
+    else if (cur === "setup") (state.edit ? openHome() : openIntro());
     else if (cur === "intro" || cur === "home") history.back();
     else openHome();
   } finally {
@@ -139,8 +139,14 @@ $("#intro-start").addEventListener("click", () => (state.profile ? openHome() : 
 document.querySelectorAll("[data-home-logo]").forEach((a) => a.addEventListener("click", (e) => {
   e.preventDefault();
   closeCook?.();
-  if (state.profile) openMy(); else show("intro");
+  openIntro();
 }));
+// 처음 화면: 이미 설정한 분에게는 '내 정보 처음부터 다시 정하기'도 보여 준다
+function openIntro() {
+  $("#intro-reset").hidden = !state.profile;
+  show("intro");
+}
+$("#intro-reset").addEventListener("click", () => openSetup(1, false, true));
 
 // ---------- 1. 처음 설정 (씹는 힘 → 나이·성별 → 지병) ----------
 function renderSetup() {
@@ -183,8 +189,9 @@ function renderSetup() {
   $("#setup-next").disabled = !ready;
   $("#setup-next").textContent = state.edit ? "저장하기" : p === 3 ? "다 됐어요" : "다음";
 }
-function openSetup(page = 1, edit = false) {
-  state.draft = state.profile
+// fresh: 처음 화면의 '다시 정하기'. 빈 칸에서 시작하고, 끝까지 마쳐야 저장된다 (중간에 나가면 예전 정보 그대로)
+function openSetup(page = 1, edit = false, fresh = false) {
+  state.draft = state.profile && !fresh
     ? { ...state.profile, noneChosen: state.profile.conditions.length === 0 }
     : { stage: 2, age: null, sex: null, conditions: [], noneChosen: false };
   state.page = page;
@@ -204,6 +211,7 @@ $("#setup-next").addEventListener("click", () => {
 });
 $("#setup-back").addEventListener("click", () => {
   if (!state.edit && state.page > 1) { state.page--; renderSetup(); }
+  else if (!state.edit) openIntro();
   else openHome();
 });
 
@@ -226,14 +234,11 @@ function renderMe() {
   $("#me-cond").textContent = conds.length ? conds.map((c) => c[1]).join(", ") : "없어요";
 }
 function openHome(from = "") {
-  if (!state.profile) { show("intro"); return; }
+  if (!state.profile) { openIntro(); return; }
   $("#hello").textContent = greeting();
   renderToday();
   renderMe();
-  $("#menu-row").replaceChildren(
-    ...MENUS.map(([name, color]) =>
-      el("button", { type: "button", class: "menu", onclick: () => findRecipes("food", name) }, artBox(dishIcon(name), color), name)),
-  );
+  renderMadeMenus();
   show("home");
   if (from === "saved") {
     // 바꾼 내용을 바로 확인할 수 있게 '내 정보'로 내려가서 잠깐 반짝인다
@@ -535,7 +540,8 @@ $("#prep-read").addEventListener("click", () => {
 $("#prep-start").addEventListener("click", () => { state.step = 0; openCook(); });
 // 준비 화면의 '뒤로': 내 레시피에서 왔으면 내 레시피로, 아니면 고르기 화면(없으면 홈)으로
 function prepBack() {
-  if (state.fromMy) openMy();
+  if (state.fromMy === "my") openMy();
+  else if (state.fromMy === "home") openHome();
   else if (state.items?.length) show("pick");
   else openHome();
 }
@@ -562,6 +568,26 @@ function markCooked(r) {
   hit.at = Date.now();
   store.set(MY_KEY, [hit, ...list.filter((x) => x !== hit)]);
 }
+// 홈의 '내가 만든 메뉴': 최근 6개. 아직 없으면 예시 메뉴를 보여 준다
+function renderMadeMenus() {
+  const list = store.get(MY_KEY, []);
+  $("#menu-empty").hidden = list.length > 0;
+  $("#my-all").hidden = list.length <= 6;
+  $("#menu-row").replaceChildren(...(list.length
+    ? list.slice(0, 6).map((x, k) =>
+      el("button", { type: "button", class: "menu", onclick: () => openSaved(x, "home") },
+        artBox(x.recipe.icon || dishIcon(x.recipe.title), TILE_COLORS[k % TILE_COLORS.length]),
+        el("span", { class: "menu-name" }, x.recipe.title),
+        el("small", { class: "menu-sub" }, `${x.recipe.stage}단계 · ${whenText(x.at)}`)))
+    : MENUS.map(([name, color]) =>
+      el("button", { type: "button", class: "menu", onclick: () => findRecipes("food", name) }, artBox(dishIcon(name), color), name))));
+}
+function openSaved(x, from) {
+  state.recipe = x.recipe;
+  state.fromMy = from;
+  renderPrep();
+}
+$("#my-all").addEventListener("click", openMy);
 function whenText(at) {
   const d = new Date(at);
   const today = new Date();
@@ -574,7 +600,7 @@ function openMy() {
   $("#my-sub").hidden = list.length === 0;
   $("#my-list").replaceChildren(...list.map((x, k) =>
     el("div", { class: "my-item card" },
-      el("button", { type: "button", class: "my-open", onclick: () => { state.recipe = x.recipe; state.fromMy = true; renderPrep(); } },
+      el("button", { type: "button", class: "my-open", onclick: () => openSaved(x, "my") },
         el("span", { class: `art-box ${TILE_COLORS[k % TILE_COLORS.length]} my-art` }, el("span", { class: "art" }, img(x.recipe.icon || dishIcon(x.recipe.title)))),
         el("span", { class: "my-txt" },
           el("b", {}, x.recipe.title),
@@ -900,4 +926,4 @@ async function api(path, body, cancellable = false) {
 // ---------- 시작 ----------
 fillMascots();
 if (state.profile) openHome();
-else show("intro");
+else openIntro();

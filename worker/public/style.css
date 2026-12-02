@@ -429,3 +429,10 @@ h2 small { font-weight: 500; color: var(--sub); font-size: 15px; margin-left: 6p
 .my-del { min-height: 44px; padding: 0 14px; border-radius: 999px; border: 1.5px solid var(--line); background: #fff; font: inherit; font-size: 15px; color: var(--sub); }
 .my-art .art { position: static; inset: auto; width: 100%; height: 100%; display: grid; place-items: center; }
 .my-art .art img { width: 100%; height: 100%; object-fit: contain; }
+
+/* 홈: 내가 만든 메뉴 */
+.row-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.link-btn { border: 0; background: none; font: inherit; font-weight: 800; font-size: 16px; color: var(--tint-ink); min-height: 44px; padding: 0 4px; }
+.menu-name { font-size: 16px; line-height: 1.3; text-align: center; word-break: keep-all; }
+.menu-sub { display: block; font-weight: 500; font-size: 13.5px; color: var(--sub); text-align: center; margin-top: -4px; }
+#intro-reset { margin-top: -4px; }
