@@ -2,6 +2,7 @@
 // 몸 상태(지병·오늘 증상)는 순서와 주의 표시에만 쓰고, 치료식처럼 말하지 않는다.
 import { RECIPES } from "./recipes.js";
 import { household } from "./measure.js";
+import { servingsOf } from "./health.js";
 import { mealPercent, energyShare, dailyFor } from "./nutrition.js";
 
 // 데이터의 이름만으로는 무슨 음식인지 알기 어려운 것
@@ -148,7 +149,13 @@ function toItem(r, matched, profile, today) {
   const main = r.main.slice(0, 4);
   const missing = r.main.filter((m) => !matched.includes(m)).slice(0, 3);
   const amounts = {};
-  for (const n of new Set([...main, ...matched, ...missing])) if (r.amounts?.[n]) amounts[n] = household(n, r.amounts[n]);
+  // 여러 인분으로 적힌 레시피는 카드에도 1인분 양을 보여 준다 (변환 결과와 같게: 두부 1모 → 1/2모)
+  const serv = servingsOf(r);
+  for (const n of new Set([...main, ...matched, ...missing])) {
+    if (!r.amounts?.[n]) continue;
+    const g = String(r.amounts[n]).match(/([\d.]+)\s*(g|ml|mL)\b/);
+    amounts[n] = serv > 1 && g ? household(n, `${Math.round((Number(g[1]) / serv) * 2) / 2}${g[2]}`) : household(n, r.amounts[n]);
+  }
   return {
     id: r.id,
     name: r.name,
