@@ -242,8 +242,12 @@ function openHome(from = "") {
 // 오른쪽 위 '내 정보' 버튼과 홈 아래 '내 정보' 칸: 바꾸고 싶은 항목으로 바로 간다
 $("#stage-badge").addEventListener("click", () => document.querySelector(".me").scrollIntoView({ behavior: "smooth", block: "center" }));
 document.querySelectorAll(".me-row").forEach((b) => b.addEventListener("click", () => openSetup(Number(b.dataset.page), true)));
-$("#say-food").addEventListener("click", () => startListening("food"));
-$("#say-ing").addEventListener("click", () => startListening("ingredients"));
+// 한 번 말하기를 써 본 분에게는 '누르고 말씀만 하세요' 안내를 더 띄우지 않는다
+const voiceUsed = () => { try { return localStorage.getItem("vg-voice-used") === "1"; } catch { return false; } };
+function markVoiceUsed() { try { localStorage.setItem("vg-voice-used", "1"); } catch {} $("#say-hint").hidden = true; }
+$("#say-hint").hidden = voiceUsed();
+$("#say-food").addEventListener("click", () => { markVoiceUsed(); startListening("food"); });
+$("#say-ing").addEventListener("click", () => { markVoiceUsed(); startListening("ingredients"); });
 $("#type-mode").addEventListener("click", (e) => {
   const b = e.target.closest("[data-mode]");
   if (!b) return;
