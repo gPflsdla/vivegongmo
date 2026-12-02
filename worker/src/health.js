@@ -8,7 +8,7 @@ import { same } from "./quality.js";
 // [조건, 재료 이름 규칙, 곱할 값, 이유]
 export const HEALTH_RULES = [
   ["hypertension", /간장|소금|된장|고추장|쌈장|춘장|청국장|두반장|젓갈|젓$|액젓|피시소스|굴소스|케첩|케찹|스프$|수프$|다시다|조미료|치킨스톡|스톡$|쯔유|장국|데리야끼|우스터/, 0.5, "혈압"],
-  ["diabetes", /설탕|물엿|올리고당|꿀|조청|요리당|시럽|매실청|매실액|매실엑기스|잼$|쨈$|연유/, 0.5, "당뇨"],
+  ["diabetes", /설탕|물엿|올리고당|꿀|조청|요리당|시럽|청$|매실액|매실엑기스|잼$|쨈$|연유/, 0.5, "당뇨"], // 청$: 매실청·유자청·레몬청
   ["dyslipidemia", /기름|식용유|올리브유|버터|마요네즈|생크림/, 0.5, "콜레스테롤"],
   ["indigestion", /고춧가루|고추장|두반장|청양고추|후추|겨자|와사비|고추냉이|고추기름|스리라차|칠리|핫소스|카레가루|커리/, 0.5, "속 편하게"],
   ["sleep", /커피|에스프레소|녹차|홍차|말차|초콜릿|코코아/, 0, "잠"],
@@ -17,7 +17,7 @@ export const HEALTH_RULES = [
 // "양념장 저염간장(5g)", "저염간장 5g(1작은술)" → [{name:"저염간장", g:5}]
 export function parseGrams(text = "") {
   const out = [];
-  for (const raw of String(text).split(/[,\n]/)) {
+  for (const raw of String(text).split(/[,\n/]|\.\s/)) { // "식초 2g. 소금 1g"처럼 마침표로 이은 것도 나눈다
     const chunk = raw.replace(/[●·•\[\]]/g, " ").replace(/^.*?:/, "").trim();
     const m = chunk.match(/(\d+(?:\.\d+)?)\s*(g|ml|mL|cc)(?![a-zA-Z])/);
     if (!m) continue;
@@ -56,6 +56,7 @@ export function healthPlan(recipe, profile = {}, today = []) {
   const n = servingsOf(recipe);
   for (const { name, g: whole } of parseGrams(recipe.ingredientsText)) {
     const g = round(whole / n); // 1인분 양을 기준으로 줄인다
+    if (g < 0.5) continue; // 소금 0.2g처럼 이미 아주 적은 양은 그대로
     const hit = HEALTH_RULES.filter(([key, re]) => on.has(key) && re.test(name));
     if (!hit.length) continue;
     const factor = Math.min(...hit.map((h) => h[2]));

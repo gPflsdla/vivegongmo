@@ -104,12 +104,22 @@ export function checkRecipe(recipe, original = null) {
     if (/돌(멩이|맹이)?\s*(을|를)?\s*(골라|고르|거르|걸러|가려)/.test(s.text)) add(`${no}단계의 돌 고르기는 옛날식 손질이야. 시판 재료는 씻어서 나오니 빼.`);
     if (STEP_REF.test(s.text)) add(`${no}단계에 '${s.text.match(STEP_REF)[0].trim()}'처럼 단계 번호로 재료를 가리켜. 번호 대신 재료 이름을 써.`);
     if (VAGUE.test(s.text)) add(`${no}단계 '${s.text}'에 '조금·적당히' 같은 말이 있어. 물이나 양념을 나눠 쓰면 그 단계에서 쓸 양을 밥숟가락·종이컵으로 적어.`);
-    if (HEAT_ACTIONS.has(s.action)) {
+    // 오븐·에어프라이어·전자레인지·밥솥은 불 세기가 없으니 온도나 버튼으로 쓴다
+    const machine = /오븐|에어\s*프라이어|전자레인지|밥솥/.test(s.text);
+    if (machine && /(센불|중불|중약불|약불)/.test(s.text)) add(`${no}단계 '${s.text.slice(0, 30)}…'에서 오븐·에어프라이어·전자레인지·밥솥에 불 세기를 썼어. 오븐·에어프라이어는 '160도에서 15분'처럼 온도로, 전자레인지는 '2분 돌려요', 밥솥은 '취사 버튼'으로 쓰고 heat는 비워.`);
+    if (HEAT_ACTIONS.has(s.action) && !machine) {
       if (!s.heat) add(`${no}단계(${s.action})에 불 세기가 없어. 센불·중불·약불 중 하나를 글과 heat에 적어.`);
       if (!s.minutes) add(`${no}단계(${s.action})에 시간이 없어. 몇 분인지 글과 minutes에 적어.`);
       else if (!new RegExp(`${s.minutes}\\s*분`).test(s.text)) add(`${no}단계 minutes는 ${s.minutes}인데 글에는 '${s.minutes}분'이 없어. 글에도 시간을 적어.`);
     }
+    if (HEAT_ACTIONS.has(s.action) && machine && !s.minutes && !/밥솥/.test(s.text)) add(`${no}단계(${s.action})에 시간이 없어. 몇 분인지 글과 minutes에 적어.`);
   });
+
+  // 요약에 "라이스페이퍼 대신"이라 했는데 라이스페이퍼가 그대로 남아 있으면 말과 실제가 다르다
+  for (const m of String(recipe.summary || "").matchAll(/([가-힣]+?)(?:은|는|을|를)?\s*(?:대신|빼고|뺐)/g)) {
+    const w = m[1].replace(/^(질긴|딱딱한|단단한|쫄깃한|매운|짠)/, "");
+    if (w.length >= 2 && recipe.ingredients.some((i) => same(i.name, w))) add(`요약에는 '${m[0]}'라고 했는데 '${w}'이(가) 재료에 그대로 있어. 정말 바꿨으면 재료와 과정에서 빼고, 아니면 요약을 고쳐.`);
+  }
 
   // 물·육수·우유를 나눠 쓸 때, 단계마다 적은 양의 합이 재료 칸의 양과 맞는지
   for (const i of ings) {
