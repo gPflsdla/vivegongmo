@@ -14,11 +14,26 @@ const SYNONYMS = {
 };
 
 // "두부랑 애호박이랑 계란 있어요" → ["두부", "애호박", "달걀"]
+// 조사 떼기: 단, "사과·오이·냉이·바나나"처럼 끝 글자가 조사처럼 보여도 그 자체가 재료 이름이면 떼지 않는다
+const JOSA = /(이랑|랑|하고|이나|나|와|과|도|만|은|는|이|가|을|를|에|있어요|있어|있고|있는데|있다|좀|조금)$/u;
+let ALL_NAMES = null;
+const isKnown = (w) => (ALL_NAMES ||= [...new Set(RECIPES.flatMap((r) => r.all.map((m) => m.replace(/\s/g, ""))))]).some((m) => m === w || (w.length >= 2 && m.includes(w)));
+const JOSA_LIST = ["이랑", "랑", "하고", "이나", "나", "와", "과", "도", "만", "은", "는", "이", "가", "을", "를", "에", "좀", "조금"];
+function dropJosa(w) {
+  const bare = w.replace(/(있어요|있어|있고|있는데|있다)$/u, "");
+  if (bare !== w) return bare ? dropJosa(bare) : w;
+  // 떼어 볼 수 있는 모든 경우 중 재료 이름으로 아는 가장 긴 것 ("오이랑" → "오이", "사과" → "사과")
+  const cands = [w, ...JOSA_LIST.filter((j) => w.endsWith(j) && w.length > j.length).map((j) => w.slice(0, -j.length))];
+  isKnown(""); // 이름 목록 준비
+  const known = cands.filter((c) => ALL_NAMES.includes(SYNONYMS[c] || c)).sort((a, b) => b.length - a.length); // 이름이 똑같은 것만 ("감자가루"에 끌려 "감자가"가 되지 않게)
+  if (known.length) return known[0];
+  return w.replace(JOSA, "") || w;
+}
 export function parseWords(text) {
   return String(text || "")
     .replace(/[.,!?~·]/g, " ")
     .split(/\s+/)
-    .map((w) => w.replace(/(이랑|랑|하고|이나|나|와|과|도|만|은|는|이|가|을|를|에|있어요|있어|있고|있는데|있다|좀|조금)$/u, ""))
+    .map(dropJosa)
     .map((w) => w.replace(/(있어요|있어|있다)$/u, ""))
     .map((w) => SYNONYMS[w] || w)
     .filter((w) => w.length >= 1 && !/^(그리고|또|집에|냉장고에|냉장고|재료|있어요|있어|좀|조금|다|요)$/.test(w));
@@ -158,16 +173,17 @@ export function recommend({ mode, text, profile, today }) {
   let scored;
   let unknown = [];
   if (mode === "food") {
-    const q = String(text).replace(/\s/g, "");
+    const q = String(text).replace(/[\s,.&()·]/g, "");
     // 계란·달걀은 같은 말로 본다
     const qs = [...new Set([q, q.replace(/계란/g, "달걀"), q.replace(/달걀/g, "계란")])];
     const split = splitDish(q); // "시금치나물" → 재료 "시금치" + 종류 "나물"
     scored = RECIPES.map((r) => {
-      const name = r.name.replace(/\s/g, "");
+      const name = r.name.replace(/[\s,.&()·]/g, "");
       // 한 글자 음식 종류("전", "죽", "국")는 이름 끝에 올 때만 (전복죽이 '전'으로 잡히지 않게)
       const same = qs.find((x) => (x.length === 1 ? new RegExp(`${x}($|[,&(])`).test(name) : name.includes(x)));
       let hit;
-      if (same) hit = 10 - Math.min(3, (name.length - same.length) * 0.3); // 이름이 비슷할수록 위로
+      if (qs.includes(name)) hit = 20; // 이름이 똑같으면 감점이 있어도 1위 ("잡채"는 냉잡채보다 잡채)
+      else if (same) hit = 10 - Math.min(3, (name.length - same.length) * 0.3); // 이름이 비슷할수록 위로
       else if (split && (groupHit(split.base, name) || r.main.some((m) => groupHit(split.base, m))) && split.re.test(name)) hit = 8;
       else hit = words.filter((w) => w.length >= 2 && name.includes(w)).length * 3;
       return { r, score: hit, matched: [] };
@@ -184,12 +200,12 @@ export function recommend({ mode, text, profile, today }) {
       // 말한 재료를 많이 쓰고, 없는 재료는 적은 메뉴가 위로. 후식보다 식사 메뉴를 먼저.
       const score =
         usedWords * 4 - Math.max(0, r.main.length - matched.length) * 0.5 - (r.category === "후식" ? 3 : 0);
-      return { r, score: usedWords ? score : -Infinity, matched };
+      return { r, score, used: usedWords, matched };
     });
   }
 
   const items = scored
-    .filter((s) => s.score > 0)
+    .filter((s) => (mode === "food" ? s.score > 0 : s.used > 0)) // 재료 하나만 말해도 재료가 많은 메뉴까지 버리지 않게
     .map((s) => ({ ...toItem(s.r, s.matched, profile, today), _score: s.score }))
     .sort((a, b) => b._score - b._penalty - (a._score - a._penalty))
     .slice(0, 3)
