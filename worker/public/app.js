@@ -55,12 +55,34 @@ const state = {
 };
 
 // ---------- 공통 ----------
+// 휴대폰 '뒤로' 버튼: 앱 밖으로 나가 버리지 않고 앱 안의 앞 화면으로 (요리 중 → 준비, 준비 → 고르기 …)
+let fromBack = false;
+const current = () => document.querySelector("[data-screen]:not([hidden])")?.dataset.screen;
 function show(name) {
   if (name !== "wait") clearInterval(waitTimer);
+  const prev = current();
   document.querySelectorAll("[data-screen]").forEach((s) => (s.hidden = s.dataset.screen !== name));
   window.scrollTo(0, 0);
   if (name !== "cook") stopSpeaking();
+  if (!fromBack && prev !== name) {
+    if (name === "intro" || name === "home") history.replaceState({ s: name }, "");
+    else history.pushState({ s: name }, "");
+  }
 }
+window.addEventListener("popstate", () => {
+  fromBack = true;
+  try {
+    const cur = current();
+    if (cur === "cook") { closeCook(); show("prep"); }
+    else if (cur === "prep") (state.items?.length ? show("pick") : openHome());
+    else if (cur === "wait") { state.abort?.abort(); openHome(); }
+    else if (cur === "setup") (state.profile ? openHome() : show("intro"));
+    else if (cur === "intro" || cur === "home") history.back();
+    else openHome();
+  } finally {
+    fromBack = false;
+  }
+});
 document.addEventListener("click", (e) => {
   const go = e.target.closest("[data-go]");
   if (!go) return;
@@ -432,6 +454,8 @@ function renderPick() {
 
 // ---------- 5. 재료 준비 ----------
 async function convert({ recipeId, food, name, icon }) {
+  if (state.converting) return; // '이걸로 할래요'를 두 번 눌러도 한 번만
+  state.converting = true;
   state.lastAction = () => convert({ recipeId, food, name, icon });
   const st = STAGES.find((s) => s.no === state.profile.stage);
   openWait(`${josa(name, "을/를")} ${st.short.replace(" 단계", "")}용으로 바꾸고 있어요`, [
@@ -446,6 +470,8 @@ async function convert({ recipeId, food, name, icon }) {
     renderPrep();
   } catch (err) {
     showError(err);
+  } finally {
+    state.converting = false;
   }
 }
 
@@ -724,14 +750,21 @@ function todayForApi() {
 async function api(path, body, cancellable = false) {
   const ctrl = new AbortController();
   if (cancellable) state.abort = ctrl;
+  // 서버가 답을 안 주면 하염없이 기다리지 않게 (변환은 보통 5~20초, 넉넉히 90초)
+  let timedOut = false;
+  const timer = setTimeout(() => { timedOut = true; ctrl.abort(); }, path.includes("convert") ? 90000 : 20000);
   let res;
   try {
     res = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: ctrl.signal });
   } catch (e) {
+    if (timedOut) throw new Error("시간 안에 답을 받지 못했어요");
     if (e.name === "AbortError") throw e;
     const err = new Error("network");
     err.offline = true;
     throw err;
+  }
+  finally {
+    clearTimeout(timer);
   }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
