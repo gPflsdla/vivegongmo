@@ -18,7 +18,10 @@ export function repairRecipe(recipe, original) {
   const fix = (t) => String(t)
     .replace(/([어아해워])여([.!,\s]|$)/g, "$1요$2")
     .replace(/(물|육수|국물|소스)(을|를) 부고/g, "$1$2 붓고")
-    .replace(/요요([.!]|$)/g, "요$1");
+    .replace(/요요([.!]|$)/g, "요$1")
+    // "첫 번째 단계에서 끓인 육수에" → "끓인 육수에" (화면엔 한 단계씩 보여서 단계 번호로 가리키면 헷갈림)
+    .replace(/(첫|두|세|네|다섯|여섯|일곱|\d+)\s*번째\s*(단계|과정)에서\s*/g, "")
+    .replace(/(앞|이전)\s*단계에서\s*/g, "앞에서 ");
   recipe.steps = recipe.steps.map((s) => ({ ...s, text: fix(s.text) }));
   recipe.summary = fix(recipe.summary || "");
   recipe.cautions = (recipe.cautions || []).map(fix);
