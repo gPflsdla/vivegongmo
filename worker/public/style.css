@@ -172,16 +172,11 @@ h2 small { font-weight: 500; color: var(--sub); font-size: 15px; margin-left: 6p
 .big-card .t1 { font-size: 17px; margin-top: 14px; color: #4f4a45; }
 .big-card strong { font-size: 22px; font-family: var(--title); font-weight: 400; }
 .big-card small { color: var(--sub); font-size: 14.5px; }
-/* 말하기 카드가 '누르는 버튼'으로 보이게: 아래쪽 검은 버튼 + 마이크 둘레 물결 + 눌리는 느낌 (써 본 분들이 눌러야 하는지 헷갈려함) */
+/* 말하기 카드가 '누르는 버튼'으로 보이게: 마이크 둘레 물결 + 눌리는 느낌 (써 본 분들이 눌러야 하는지 헷갈려함) */
 .big-card { cursor: pointer; box-shadow: 0 8px 0 rgba(58, 42, 32, 0.08), var(--shadow); border: 2px solid rgba(43, 45, 44, 0.06); transition: transform 0.12s ease, box-shadow 0.12s ease; }
 .big-card:hover { transform: translateY(-2px); }
 .big-card:active { transform: translateY(4px) scale(0.98); box-shadow: 0 3px 0 rgba(58, 42, 32, 0.08), var(--shadow); }
 .big-card:focus-visible { outline: 4px solid var(--accent); outline-offset: 3px; }
-.say-cta {
-  margin-top: 12px; display: inline-flex; align-items: center; gap: 6px; min-height: 48px; padding: 0 16px; border-radius: 999px; white-space: nowrap;
-  background: var(--primary); color: #fff; font-weight: 800; font-size: clamp(15px, 4.4vw, 18px); box-shadow: 0 6px 14px rgba(43, 45, 44, 0.22);
-}
-.say-cta::before { content: ""; width: 18px; height: 18px; background: url("/icons/ui_mic.svg") center / contain no-repeat; }
 .big-card .mic-circle { position: relative; }
 .big-card .mic-circle::after {
   content: ""; position: absolute; inset: -6px; border-radius: 50%; border: 3px solid var(--accent); opacity: 0;
