@@ -1,5 +1,5 @@
 // 변환 결과를 코드로 다듬는다. AI에게 다시 묻지 않고 확실히 고칠 수 있는 것만.
-import { household } from "./measure.js";
+import { household, toMl } from "./measure.js";
 import { parseGrams, servingsOf } from "./health.js";
 import { same } from "./quality.js";
 
@@ -41,6 +41,35 @@ export function repairRecipe(recipe, original) {
     else if (/소금/.test(i.name)) i.amount = "1꼬집";
     else if (/설탕|꿀|물엿|올리고당/.test(i.name)) i.amount = "1/2찻숟가락";
     else if (/후추|후춧가루|깨/.test(i.name)) i.amount = "1꼬집";
+  }
+
+  // 3-0) 양에 소수가 있으면 분수로 ("1.5밥숟가락" → "1과 1/2밥숟가락")
+  for (const i of recipe.ingredients) {
+    i.amount = String(i.amount)
+      .replace(/(^|[^\d.])0\.5\s*(종이컵|밥숟가락|찻숟가락|개|모|줌|장)/g, "$11/2$2")
+      .replace(/([1-9]\d*)\.5\s*(종이컵|밥숟가락|찻숟가락|개|모|줌|장)/g, (m, a, u) => `${a}${/[13678]$/.test(a) ? "과" : "와"} 1/2${u}`);
+  }
+
+  // 3-0-1) 1인분 양념 상한: 원래 레시피에 무게가 없거나 여러 인분이면 AI가 '물엿 6밥숟가락, 올리고당 20밥숟가락'처럼 그대로 옮긴다
+  //        기름은 모두 합쳐 1밥숟가락, 단 것·짠 장·맛술은 각각 1밥숟가락까지
+  const gramsIn = (a) => {
+    const g = String(a).match(/\(\s*([\d.]+)\s*(?:g|mL|ml)\s*\)/);
+    return g ? Number(g[1]) : toMl(a); // 무게가 없으면 숟가락·종이컵으로 어림 (1밥숟가락 ≈ 15g)
+  };
+  const setGrams = (i, g) => {
+    const old = String(i.amount).replace(/\s*\(.*\)\s*$/, "");
+    i.amount = household(i.name, `${Math.max(0.5, Math.round(g * 2) / 2)}g`);
+    const now = String(i.amount).replace(/\s*\(.*\)\s*$/, "");
+    recipe.steps = recipe.steps.map((s) => ({ ...s, text: s.text.split(`${i.name} ${old}`).join(`${i.name} ${now}`) }));
+  };
+  const OIL = /기름|식용유|오일|올리브유|포도씨유|카놀라유|현미유|버터/;
+  const oils = recipe.ingredients.filter((i) => OIL.test(i.name)).map((i) => [i, gramsIn(i.amount)]).filter(([, g]) => g);
+  const oilSum = oils.reduce((a, [, g]) => a + g, 0);
+  if (oilSum > 15) for (const [i, g] of oils) setGrams(i, (g * 15) / oilSum);
+  for (const i of recipe.ingredients) {
+    if (!/설탕|물엿|올리고당|꿀|조청|시럽|청$|간장|고추장|된장|두반장|춘장|굴소스|액젓|맛술|요리술|미림/.test(i.name)) continue;
+    const g = gramsIn(i.amount);
+    if (g > 15) setGrams(i, 15);
   }
 
   // 3-1) 기름은 1인분에 1밥숟가락(15g)이면 충분하다. 원래 레시피가 튀김용·여러 인분이라 기름이 너무 많으면 줄인다

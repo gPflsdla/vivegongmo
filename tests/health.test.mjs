@@ -65,5 +65,12 @@ t("글에 나온 재료만 쓰는 재료로 (복사된 '소고기' 빠짐)", u.s
 t("글에 재료 이름이 없으면 AI 목록 그대로", u.steps[2].uses.join() === "소고기");
 t("기름 60g → 1밥숟가락(15g), 과정 글도", /15g/.test(u.ingredients[2].amount) && u.steps[1].text.includes("식용유 1밥숟가락"));
 
+// 1인분 양념 상한, 소수 → 분수
+const cap = { title: "x", ingredients: [{ name: "올리고당", amount: "20밥숟가락", prep: "" }, { name: "올리브유", amount: "2밥숟가락", prep: "" }, { name: "참기름", amount: "1밥숟가락", prep: "" }, { name: "다진 마늘", amount: "1.5밥숟가락", prep: "" }], steps: [{ text: "올리고당 20밥숟가락을 넣어요.", uses: [] }] };
+repairRecipe(cap, null);
+t("올리고당 20밥숟가락 → 1밥숟가락, 과정 글도", /^1밥숟가락/.test(cap.ingredients[0].amount) && cap.steps[0].text.includes("올리고당 1밥숟가락"));
+t("기름은 모두 합쳐 1밥숟가락 (올리브유+참기름)", Math.abs(parseFloat(cap.ingredients[1].amount.match(/\(([\d.]+)g/)[1]) + parseFloat(cap.ingredients[2].amount.match(/\(([\d.]+)g/)[1]) - 15) <= 1);
+t("'1.5밥숟가락' → '1과 1/2밥숟가락'", cap.ingredients[3].amount.startsWith("1과 1/2밥숟가락"));
+
 console.log(bad ? `${bad}개 실패` : "모두 통과");
 process.exit(bad ? 1 : 0);

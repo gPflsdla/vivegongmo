@@ -128,7 +128,7 @@ export function checkRecipe(recipe, original = null) {
 
   // 물·육수·우유를 나눠 쓸 때, 단계마다 적은 양의 합이 재료 칸의 양과 맞는지
   for (const i of ings) {
-    if (!/^(물|육수|우유|두유|다시마물|멸치육수)$/.test(norm(i.name))) continue;
+    if (!/^(물|육수|우유|두유|다시마물|멸치육수|간장|저염간장|국간장|진간장|양조간장|맛술|식초|참기름|들기름|올리고당|물엿|꿀|설탕)$/.test(norm(i.name))) continue; // 양념도 나눠 쓴 합이 재료 칸과 맞는지 (잡채: 재료 칸 간장 1/2찻숟가락, 글에는 1밥숟가락 + 1밥숟가락)
     const total = toMl(i.amount);
     if (!total) continue;
     let sum = 0;
