@@ -612,8 +612,16 @@ function drawTimer() {
   $("#cook-timer").classList.toggle("running", running);
   $("#cook-timer").classList.toggle("finished", tm.done);
 }
+// 화면이 꺼지거나 다른 앱을 보면 휴대폰이 1초 간격을 늦춰서, 숫자를 1씩 빼면 타이머가 느려진다.
+// 그래서 '끝나는 시각'을 기억해 두고 매번 남은 시간을 다시 계산한다.
+function runTimer() {
+  tm.end = Date.now() + tm.left * 1000;
+  tm.started = true;
+  tm.id = setInterval(tick, 500);
+}
 function tick() {
-  tm.left--;
+  if (!tm.id) return;
+  tm.left = Math.max(0, Math.ceil((tm.end - Date.now()) / 1000));
   if (tm.left <= 0) {
     clearInterval(tm.id);
     tm.id = null;
@@ -628,23 +636,31 @@ function tick() {
 $("#timer-main").addEventListener("click", () => {
   unlockAudio();
   if (tm.done) { tm.done = false; tm.started = false; tm.left = tm.total; drawTimer(); return; }
-  if (tm.id) { clearInterval(tm.id); tm.id = null; }
-  else { tm.started = true; tm.id = setInterval(tick, 1000); }
+  if (tm.id) { tick(); clearInterval(tm.id); tm.id = null; }
+  else runTimer();
   drawTimer();
 });
 // +1분: 남은 시간과 목표 시간을 함께 1분 늘린다. 다 끝난 뒤에 누르면 1분을 바로 이어서 센다.
 $("#timer-plus").addEventListener("click", () => {
   unlockAudio();
   const wasDone = tm.done;
+  if (tm.id) tm.left = Math.max(0, Math.ceil((tm.end - Date.now()) / 1000));
   tm.left = Math.max(0, tm.left) + 60;
   tm.total += 60;
   tm.done = false;
-  if (wasDone && !tm.id) { tm.started = true; tm.id = setInterval(tick, 1000); }
+  if (tm.id) tm.end += 60000;
+  else if (wasDone) runTimer();
   drawTimer();
   speak(`1분 더했어요. ${Math.floor(tm.left / 60)}분 ${tm.left % 60 ? `${tm.left % 60}초 ` : ""}남았어요.`);
 });
 // 처음부터: 더한 시간까지 모두 지우고 레시피에 적힌 시간으로 되돌린다
 $("#timer-reset").addEventListener("click", () => { clearTimer(); tm.total = tm.left = tm.base; tm.done = false; tm.started = false; drawTimer(); });
+document.addEventListener("visibilitychange", async () => {
+  if (document.visibilityState !== "visible") return;
+  if (tm.id) tick();
+  // 다른 앱을 봤다 오면 '화면 꺼짐 방지'가 풀리므로 요리 중이면 다시 켠다
+  if (current() === "cook") { try { wakeLock = await navigator.wakeLock?.request("screen"); } catch { /* 넘어감 */ } }
+});
 function clearTimer() {
   if (tm.id) clearInterval(tm.id);
   tm.id = null;
@@ -719,15 +735,35 @@ function forEar(text) {
     .replace(/\s+/g, " ")
     .trim();
 }
+let koVoice = null;
+function pickVoice() {
+  try { koVoice = speechSynthesis.getVoices().find((v) => /^ko(-|_|$)/i.test(v.lang)) || null; } catch { koVoice = null; }
+}
+if ("speechSynthesis" in window) { pickVoice(); speechSynthesis.addEventListener?.("voiceschanged", pickVoice); }
+let speakToken = 0;
 function speak(text) {
   if (!("speechSynthesis" in window)) return;
   speechSynthesis.cancel();
-  const u = new SpeechSynthesisUtterance(forEar(text));
-  u.lang = "ko-KR";
-  u.rate = 0.9;
-  speechSynthesis.speak(u);
+  const my = ++speakToken;
+  // 긴 글은 한 번에 읽히면 중간에 끊기는 휴대폰이 있어 문장 단위로 나눠 차례로 읽는다
+  const parts = forEar(text).split(/(?<=[.!?요다])\s+/).reduce((a, p) => {
+    if (a.length && (a[a.length - 1] + " " + p).length < 120) a[a.length - 1] += " " + p; else a.push(p);
+    return a;
+  }, []).filter(Boolean);
+  // 멈춘 바로 뒤에 말하면 첫 말이 묻히는 휴대폰이 있어 아주 잠깐 쉬고 시작
+  setTimeout(() => {
+    if (my !== speakToken) return; // 그 사이 '그만'을 눌렀거나 다른 말을 시작했으면 읽지 않음
+    for (const p of parts) {
+      const u = new SpeechSynthesisUtterance(p);
+      u.lang = "ko-KR";
+      if (koVoice) u.voice = koVoice; // 한국어 목소리가 있으면 그걸로 (영어 목소리로 읽는 것 막기)
+      u.rate = 0.9;
+      speechSynthesis.speak(u);
+    }
+  }, 60);
 }
 function stopSpeaking() {
+  speakToken++;
   if ("speechSynthesis" in window) speechSynthesis.cancel();
 }
 

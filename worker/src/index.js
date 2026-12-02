@@ -19,17 +19,29 @@ const OLD_VERSIONS = ["v25-2026-12-02", "v24-2026-12-02", "v23-2026-12-02", "v22
 // AI 한 번 부를 때 기다리는 최대 시간. 어르신이 오래 기다리지 않도록.
 const TIMEOUT_MS = 25000;
 
+// 화면과 API가 같은 주소에서 나가므로 다른 사이트에서 부르는 것은 막는다 (무료 AI 사용량을 남이 쓰지 않게)
 const CORS = {
-  "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
   "Access-Control-Allow-Headers": "Content-Type",
 };
+// 한 사람이 짧은 시간에 새 변환을 너무 많이 부르면 잠깐 쉬게 한다 (저장된 결과는 제한 없음)
+const recent = new Map();
+function tooMany(ip) {
+  const now = Date.now();
+  const list = (recent.get(ip) || []).filter((t) => now - t < 60000);
+  list.push(now);
+  recent.set(ip, list);
+  if (recent.size > 5000) recent.clear();
+  return list.length > 8; // 1분에 새 변환 8번까지
+}
 
 export default {
   async fetch(request, env) {
     if (request.method === "OPTIONS") return new Response(null, { headers: CORS });
 
     const url = new URL(request.url);
+    const origin = request.headers.get("Origin");
+    if (origin && origin !== url.origin) return json({ error: "이 주소에서만 쓸 수 있어요." }, 403);
     if (request.method !== "POST" || !["/api/convert", "/api/recommend"].includes(url.pathname)) {
       return json({ error: "없는 주소예요." }, 404);
     }
@@ -63,9 +75,12 @@ export default {
       const what = recipe ? `r${recipe.id}` : food.replace(/\s+/g, "");
       cacheKeyTail = `${Number(body.stage)}:${what}:${who}`;
       const cacheKey = `${CACHE_VERSION}:${cacheKeyTail}`;
-      const cached = env.CACHE ? await env.CACHE.get(cacheKey, "json") : null;
+      const cached = env.CACHE ? await env.CACHE.get(cacheKey, "json").catch(() => null) : null;
       if (cached) return json({ ...cached, cached: true });
 
+      if (tooMany(request.headers.get("CF-Connecting-IP") || "?")) {
+        return json({ error: "지금 쓰는 분이 많아요. 1분 뒤에 다시 눌러 주세요." }, 429);
+      }
       const stageNo = Number(body.stage);
       // 몸 상태: 조리법 지시(말) + 줄일 양념 양(코드로 계산한 숫자)
       const plan = healthPlan(recipe, profile, today);
@@ -137,9 +152,12 @@ export default {
         source: recipe ? { id: recipe.id, name: recipe.name, nutrition: recipe.nutrition, tip: recipe.tip } : null,
       };
       if (env.CACHE) {
-        await env.CACHE.put(cacheKey, JSON.stringify(out), { expirationTtl: 60 * 60 * 24 * 30 });
-        // 버전과 상관없는 '마지막 성공' 사본: AI가 바쁘거나 무료 한도를 다 썼을 때 대신 보여 준다
-        await env.CACHE.put(`last:${cacheKey.split(":").slice(1).join(":")}`, JSON.stringify(out), { expirationTtl: 60 * 60 * 24 * 60 });
+        // 저장이 실패해도(무료 저장 횟수 초과 등) 이미 만든 결과는 그대로 돌려준다
+        try {
+          await env.CACHE.put(cacheKey, JSON.stringify(out), { expirationTtl: 60 * 60 * 24 * 30 });
+          // 버전과 상관없는 '마지막 성공' 사본: AI가 바쁘거나 무료 한도를 다 썼을 때 대신 보여 준다
+          await env.CACHE.put(`last:${cacheKeyTail}`, JSON.stringify(out), { expirationTtl: 60 * 60 * 24 * 60 });
+        } catch { /* 저장 못 해도 계속 */ }
       }
       return json({ ...out, cached: false });
     } catch (err) {
@@ -147,7 +165,11 @@ export default {
       if (env.CACHE && cacheKeyTail) {
         for (const key of [`last:${cacheKeyTail}`, ...OLD_VERSIONS.map((v) => `${v}:${cacheKeyTail}`)]) {
           const old = await env.CACHE.get(key, "json").catch(() => null);
-          if (old) return json({ ...old, cached: true, stale: true });
+          if (old) {
+            // 예전 결과는 예전 코드로 만든 것이라, 지금 코드로 할 수 있는 다듬기(1인분 상한·단계별 재료·말 실수)를 한 번 더
+            try { if (Array.isArray(old.steps) && old.steps.every((x) => typeof x === "object")) repairRecipe(old, recipe); } catch { /* 그대로 */ }
+            return json({ ...old, cached: true, stale: true });
+          }
         }
       }
       return json({ error: `AI 변환 중 오류: ${err.message}` }, 502);
