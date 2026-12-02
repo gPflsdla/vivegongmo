@@ -146,8 +146,11 @@ function assess(r, profile = {}, today = []) {
 
 function toItem(r, matched, profile, today) {
   const a = assess(r, profile, today);
-  const main = r.main.slice(0, 4);
-  const missing = r.main.filter((m) => !matched.includes(m)).slice(0, 3);
+  // 카드에서 재료를 잘라 보여 주면, 고른 뒤 준비 화면에서 재료가 갑자기 늘어난 것처럼 보인다.
+  // 그래서 주재료는 다 보여 주고, 양념·물은 따로 이름만 알려 준다.
+  const main = r.main;
+  const missing = r.main.filter((m) => !matched.includes(m));
+  const seasonings = (r.all || []).filter((n) => !r.main.includes(n));
   const amounts = {};
   // 여러 인분으로 적힌 레시피는 카드에도 1인분 양을 보여 준다 (변환 결과와 같게: 두부 1모 → 1/2모)
   const serv = servingsOf(r);
@@ -164,6 +167,8 @@ function toItem(r, matched, profile, today) {
     mainIngredients: main,
     matched,
     missing,
+    seasonings,
+    allIngredients: r.all || r.main,
     amounts,
     line: `${r.method === "기타" ? "만드는" : r.method.replace(/기$/, "는")} ${r.category}`,
     nutrition: r.nutrition,

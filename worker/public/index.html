@@ -35,7 +35,7 @@
       <!-- 0. 첫 화면 -->
       <section class="screen intro" data-screen="intro" hidden>
         <header class="top">
-          <a href="/" class="logo-link" data-home-logo aria-label="이로운 밥상 첫 화면으로"><img class="logo" src="/icons/logo.svg" alt="이로운 밥상" width="151" height="40" /></a>
+          <a href="/" class="logo-link" data-home-logo aria-label="내가 만든 레시피 보기"><img class="logo" src="/icons/logo.svg" alt="이로운 밥상" width="151" height="40" /></a>
           <span class="hand">오늘도 맛있게!</span>
         </header>
         <div class="hero art-box mint">
@@ -92,7 +92,7 @@
       <!-- 2. 홈 -->
       <section class="screen" data-screen="home" hidden>
         <header class="top">
-          <a href="/" class="logo-link" data-home-logo aria-label="이로운 밥상 첫 화면으로"><img class="logo" src="/icons/logo.svg" alt="이로운 밥상" width="151" height="40" /></a>
+          <a href="/" class="logo-link" data-home-logo aria-label="내가 만든 레시피 보기"><img class="logo" src="/icons/logo.svg" alt="이로운 밥상" width="151" height="40" /></a>
           <button class="pill" id="stage-badge">내 정보 ›</button>
         </header>
         <span class="hello"><span id="hello">좋은 아침이에요</span><i class="sun"></i></span>
@@ -179,10 +179,23 @@
         <p class="fine" id="pick-note"></p>
       </section>
 
+      <!-- 4b. 내가 만든 레시피 (이 기기에만 저장, 서버로 보내지 않음) -->
+      <section class="screen" data-screen="my" hidden>
+        <button class="back" data-go="home">처음 화면으로</button>
+        <h1 class="title">내가 만든<br />레시피</h1>
+        <p class="sub" id="my-sub">이 휴대폰에 저장된 레시피예요. 누르면 바로 다시 볼 수 있어요.</p>
+        <div id="my-list" class="my-list"></div>
+        <div class="empty" id="my-empty" hidden>
+          <div class="sad-circle"><div class="art" data-mood="sleep" data-size="big"></div></div>
+          <p class="sub">아직 만든 레시피가 없어요.<br />먹고 싶은 음식을 말씀해 보세요.</p>
+          <button class="btn primary" data-go="home">메뉴 찾으러 가기</button>
+        </div>
+      </section>
+
       <!-- 5. 재료 준비 -->
       <section class="screen prep" data-screen="prep" hidden>
         <div class="prep-hero art-box mint">
-          <button class="round-btn back-icon" data-go="pick" aria-label="다른 메뉴 보기"></button>
+          <button class="round-btn back-icon" id="prep-back" aria-label="앞 화면으로"></button>
           <button class="round-btn speaker-icon" id="prep-read" aria-label="소리로 들려 주기"></button>
           <div class="art" data-mood="happy" data-size="big"></div>
         </div>

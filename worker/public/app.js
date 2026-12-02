@@ -74,7 +74,8 @@ window.addEventListener("popstate", () => {
   try {
     const cur = current();
     if (cur === "cook") { closeCook(); show("prep"); }
-    else if (cur === "prep") (state.items?.length ? show("pick") : openHome());
+    else if (cur === "prep") prepBack();
+    else if (cur === "my") openHome();
     else if (cur === "wait") { state.abort?.abort(); openHome(); }
     else if (cur === "setup") (state.profile ? openHome() : show("intro"));
     else if (cur === "intro" || cur === "home") history.back();
@@ -109,6 +110,10 @@ function el(tag, attrs = {}, ...kids) {
   for (const kid of kids.flat()) if (kid != null) n.append(kid.nodeType ? kid : document.createTextNode(String(kid)));
   return n;
 }
+// "저염간장"과 "간장", "다진 마늘"과 "마늘"을 같은 재료로 본다
+const flatName = (n) => String(n).replace(/\s|\(.*?\)/g, "").replace(/^(저염|다진|으깬|국물용|볶은|삶은|생|건|말린)/, "");
+const sameIng = (a, b) => { const x = flatName(a), y = flatName(b); return !!x && !!y && (x === y || x.includes(y) || y.includes(x)); };
+const SEASON = /^(찬|따뜻한|끓는)?물$|육수|소금|간장|된장|고추장|설탕|식초|기름|참깨|깨$|후추|후춧가루|고춧가루|마늘|생강|맛술|청주|꿀|물엿|올리고당|요리당|액젓|매실|레몬즙|전분|녹말|찹쌀가루|쌀가루|가루$|소스|케첩|마요네즈|머스터드|버터|점도|응고제/;
 const img = (icon, alt = "") => el("img", { src: iconUrl(icon), alt, loading: "lazy", draggable: "false" });
 const artBox = (icon, color, cls = "") => el("div", { class: `art-box ${color} ${cls}` }, el("div", { class: "art" }, img(icon)));
 
@@ -134,7 +139,7 @@ $("#intro-start").addEventListener("click", () => (state.profile ? openHome() : 
 document.querySelectorAll("[data-home-logo]").forEach((a) => a.addEventListener("click", (e) => {
   e.preventDefault();
   closeCook?.();
-  show("intro");
+  if (state.profile) openMy(); else show("intro");
 }));
 
 // ---------- 1. 처음 설정 (씹는 힘 → 나이·성별 → 지병) ----------
@@ -434,6 +439,7 @@ function renderPick() {
           ? el("div", { class: "ing-row" }, el("span", {}, "집에 있어요"), miniIngs(it.matched, it.amounts))
           : el("div", { class: "ing-row" }, el("span", {}, "주재료"), miniIngs(it.mainIngredients, it.amounts)),
         it.matched.length && it.missing.length ? el("div", { class: "ing-row" }, el("span", {}, "장 볼 재료"), miniIngs(it.missing, it.amounts, true)) : null,
+        it.seasonings?.length ? el("p", { class: "season-line" }, el("b", {}, "양념·물 "), it.seasonings.join(", ")) : null,
         el("div", { class: "stats", "aria-label": "한 끼 기준 영양" },
           it.nutrition?.kcal != null ? el("span", { class: "stat" }, `🔥 ${Math.round(it.nutrition.kcal)}kcal`) : null,
           mp.protein != null ? el("span", { class: "stat" }, `단백질 한 끼 ${mp.protein}%`) : null,
@@ -471,6 +477,8 @@ async function convert({ recipeId, food, name, icon }) {
   try {
     const r = await api("/api/convert", { recipeId, food, stage: state.profile.stage, profile: profileForApi(), today: todayForApi() }, true);
     state.recipe = { ...r, icon: icon || dishIcon(r.title) };
+    state.fromMy = false;
+    saveMine(state.recipe);
     renderPrep();
   } catch (err) {
     showError(err);
@@ -486,11 +494,23 @@ function renderPrep() {
   $("#prep-stage").textContent = `${r.stage}단계 · ${r.stageLabel}`;
   $("#prep-title").textContent = r.title;
   $("#prep-summary").textContent = r.summary;
+  // 카드에서 본 재료와 같게 보이도록 주재료와 양념·물을 나눈다.
+  // 씹기 단계에 맞추느라 새로 넣은 재료(찹쌀가루·물 등)는 '새로 넣었어요'로 알려 준다.
+  const pickItem = state.items?.find((i) => r.source && i.id === r.source.id);
+  const known = pickItem?.allIngredients || r.known || null;
+  const seasonOf = (n) => (pickItem?.seasonings?.length ? pickItem.seasonings.some((x) => sameIng(x, n)) : SEASON.test(n.replace(/\s/g, "")));
+  const added = (n) => !!known && !known.some((x) => sameIng(x, n));
+  const row = (i, k) => el("li", {},
+    el("span", { class: `ic-wrap ${TILE_COLORS[k % TILE_COLORS.length]}` }, img(ingIcon(i.name))),
+    el("span", {}, el("b", {}, i.name, added(i.name) ? el("em", { class: "new-tag" }, "새로 넣었어요") : null),
+      el("span", { class: "amt" }, i.amount), i.prep ? el("small", {}, i.prep) : null));
+  const mains = r.ingredients.filter((i) => !seasonOf(i.name));
+  const seasons = r.ingredients.filter((i) => seasonOf(i.name));
   $("#prep-ings").replaceChildren(
-    ...r.ingredients.map((i, k) =>
-      el("li", {},
-        el("span", { class: `ic-wrap ${TILE_COLORS[k % TILE_COLORS.length]}` }, img(ingIcon(i.name))),
-        el("span", {}, el("b", {}, i.name), el("span", { class: "amt" }, i.amount), i.prep ? el("small", {}, i.prep) : null))),
+    ...(seasons.length && mains.length ? [el("li", { class: "ing-group" }, `주재료 ${mains.length}가지`)] : []),
+    ...mains.map(row),
+    ...(seasons.length && mains.length ? [el("li", { class: "ing-group" }, `양념·물 ${seasons.length}가지`)] : []),
+    ...seasons.map((i, k) => row(i, k + mains.length)),
   );
   const fit = r.health || [];
   $("#prep-health-wrap").hidden = fit.length === 0;
@@ -498,9 +518,9 @@ function renderPrep() {
     el("li", {}, el("b", { class: "inline" }, h.name), ` ${h.from} → `, el("b", { class: "inline" }, h.to), el("small", {}, ` (${h.why.join("·")})`))));
   $("#prep-cautions-wrap").hidden = r.cautions.length === 0;
   $("#prep-cautions").replaceChildren(...r.cautions.map((c) => el("li", {}, c)));
-  const item = state.items?.find((i) => r.source && i.id === r.source.id);
-  $("#prep-nutri-wrap").hidden = !item;
-  if (item) $("#prep-nutri").replaceChildren(bars(item.mealPercent));
+  const meal = pickItem?.mealPercent || r.mealPercent;
+  $("#prep-nutri-wrap").hidden = !meal;
+  if (meal) $("#prep-nutri").replaceChildren(bars(meal));
   $("#prep-start").textContent = `요리 시작하기 (${r.steps.length}단계)`;
   $("#prep-source").textContent = r.source
     ? `식품의약품안전처 레시피 ‘${r.source.name}’를 농촌진흥청 안내서 기준으로 바꿨어요.`
@@ -513,6 +533,60 @@ $("#prep-read").addEventListener("click", () => {
   speak(`${r.title}. ${r.summary} ${fit ? `몸 상태에 맞춰 ${fit}. ` : ""}재료는 ${r.ingredients.map((i) => `${i.name} ${i.amount}`).join(", ")}입니다.`);
 });
 $("#prep-start").addEventListener("click", () => { state.step = 0; openCook(); });
+// 준비 화면의 '뒤로': 내 레시피에서 왔으면 내 레시피로, 아니면 고르기 화면(없으면 홈)으로
+function prepBack() {
+  if (state.fromMy) openMy();
+  else if (state.items?.length) show("pick");
+  else openHome();
+}
+$("#prep-back").addEventListener("click", prepBack);
+
+// ---------- 4b. 내가 만든 레시피 ----------
+// 바꾼 레시피를 이 기기(localStorage)에만 저장한다. 서버로 보내지 않는다.
+const MY_KEY = "vg-my-recipes";
+const MY_MAX = 30;
+const myKey = (r) => `${r.stage}:${r.source?.id || r.title}`;
+function saveMine(r) {
+  const pickItem = state.items?.find((i) => r.source && i.id === r.source.id);
+  const saved = { ...r, mealPercent: pickItem?.mealPercent || r.mealPercent || null, known: pickItem?.allIngredients || r.known || null };
+  const list = store.get(MY_KEY, []).filter((x) => myKey(x.recipe) !== myKey(r));
+  const old = store.get(MY_KEY, []).find((x) => myKey(x.recipe) === myKey(r));
+  list.unshift({ at: Date.now(), cooked: old?.cooked || false, recipe: saved });
+  store.set(MY_KEY, list.slice(0, MY_MAX));
+}
+function markCooked(r) {
+  const list = store.get(MY_KEY, []);
+  const hit = list.find((x) => myKey(x.recipe) === myKey(r));
+  if (!hit) return;
+  hit.cooked = true;
+  hit.at = Date.now();
+  store.set(MY_KEY, [hit, ...list.filter((x) => x !== hit)]);
+}
+function whenText(at) {
+  const d = new Date(at);
+  const today = new Date();
+  const days = Math.round((new Date(today.toDateString()) - new Date(d.toDateString())) / 86400000);
+  return days === 0 ? "오늘" : days === 1 ? "어제" : days < 7 ? `${days}일 전` : `${d.getMonth() + 1}월 ${d.getDate()}일`;
+}
+function openMy() {
+  const list = store.get(MY_KEY, []);
+  $("#my-empty").hidden = list.length > 0;
+  $("#my-sub").hidden = list.length === 0;
+  $("#my-list").replaceChildren(...list.map((x, k) =>
+    el("div", { class: "my-item card" },
+      el("button", { type: "button", class: "my-open", onclick: () => { state.recipe = x.recipe; state.fromMy = true; renderPrep(); } },
+        el("span", { class: `art-box ${TILE_COLORS[k % TILE_COLORS.length]} my-art` }, el("span", { class: "art" }, img(x.recipe.icon || dishIcon(x.recipe.title)))),
+        el("span", { class: "my-txt" },
+          el("b", {}, x.recipe.title),
+          el("small", {}, `${x.recipe.stage}단계 · ${x.recipe.stageLabel || ""}`),
+          el("small", {}, `${whenText(x.at)} · ${x.cooked ? "다 만들었어요" : "바꿔 두었어요"}`))),
+      el("button", { type: "button", class: "my-del", "aria-label": `${x.recipe.title} 지우기`, onclick: () => {
+        store.set(MY_KEY, store.get(MY_KEY, []).filter((y) => myKey(y.recipe) !== myKey(x.recipe)));
+        openMy();
+      } }, "지우기"))));
+  fillMascots();
+  show("my");
+}
 
 // ---------- 6. 요리 모드 ----------
 let wakeLock = null;
@@ -706,6 +780,7 @@ document.addEventListener("pointerdown", unlockAudio, { once: true });
 // ---------- 6b. 완성 ----------
 function openDone() {
   closeCook();
+  markCooked(state.recipe);
   $("#done-name").textContent = state.recipe.title;
   const colors = ["#E07A3F", "#F6C445", "#86C57A", "#7FB8F2", "#F7A9A0", "#B48FE0"];
   $("#confetti").replaceChildren(...Array.from({ length: 46 }, (_, k) =>

@@ -137,11 +137,13 @@ export function nice(x) {
   return best ? `${whole}${wa} ${best}` : String(whole);
 }
 
+// 찻숟가락(티스푼)은 집에 따로 없는 분이 많아서, 숟가락은 밥숟가락 하나로만 센다.
+// 밥숟가락보다 적으면 "1/3밥숟가락"처럼 나눠 말하고, 가루·알갱이를 아주 조금 쓰면 "1꼬집".
 function spoons(ml, liquid = false) {
-  if (ml < 2.5) return liquid ? "1/2찻숟가락" : "1꼬집";
+  if (ml < 2.5) return liquid ? "1/4밥숟가락" : "1꼬집";
   if (ml < 7.5) {
-    const t = nice(ml / 5);
-    return t ? `${t}찻숟가락` : "1꼬집";
+    const t = nice(ml / SPOON_ML);
+    return `${t || "1/4"}밥숟가락`;
   }
   // 6밥숟가락이 넘으면 숟가락으로 세기 힘드니 종이컵으로 (밀가루 180g → 12밥숟가락 대신 종이컵)
   if (ml >= 90) return `${nice(ml / CUP_ML)}종이컵`;
@@ -164,7 +166,7 @@ function fromMetric(name = "", amount = "") {
   if (!a) return a;
   const n = String(name).replace(/\s/g, "");
   if (/숟가락|큰술|작은술|스푼|종이컵|컵|모|개|쪽|줌|꼬집|대|마리|토막|봉|장|공기|뿌리|톨|손바닥|조금|약간/.test(a) && !/^[\d.\/~\s]+(g|kg|ml|mL|L|cc)$/i.test(a)) {
-    return a.replace(/큰술|T\b/g, "밥숟가락").replace(/작은술|t\b/g, "찻숟가락");
+    return noTeaspoon(a.replace(/큰술|T\b/g, "밥숟가락").replace(/작은술|t\b/g, "찻숟가락"));
   }
   const m = a.match(/^약?\s*([\d.]+)(?:\s*[~-]\s*([\d.]+))?\s*(g|kg|ml|mL|L|cc)$/i);
   if (!m) return a;
@@ -250,6 +252,20 @@ export function toMl(amount = "") {
     sum += v * (m[5] === "종이컵" ? CUP_ML : m[5] === "밥숟가락" ? SPOON_ML : 5);
   }
   return sum || null;
+}
+
+// 화면에 내보내기 직전에 남은 "찻숟가락"을 모두 밥숟가락으로 ("1찻숟가락" → "1/3밥숟가락", "1과 1/2찻숟가락" → "1/2밥숟가락")
+// 찻숟가락 3개 = 밥숟가락 1개 (5mL × 3 = 15mL)
+export function noTeaspoon(text = "") {
+  if (typeof text !== "string" || !text.includes("찻숟가락")) return text;
+  return text
+    .replace(/(\d+)\s*[과와]\s*(\d+)\/(\d+)\s*찻숟가락/g, (m, w, a, b) => tbsp(Number(w) + Number(a) / Number(b)))
+    .replace(/(\d+(?:\.\d+)?)\/(\d+)\s*찻숟가락/g, (m, a, b) => tbsp(Number(a) / Number(b)))
+    .replace(/(\d+(?:\.\d+)?)\s*찻숟가락/g, (m, a) => tbsp(Number(a)))
+    .replace(/찻숟가락/g, "밥숟가락"); // 숫자 없이 "찻숟가락으로" 같은 말
+}
+function tbsp(tsp) {
+  return `${nice(tsp / 3) || "1/4"}밥숟가락`;
 }
 
 // 과정 글 속 "물 30g", "우유 100ml"처럼 무게로 적힌 액체를 집 계량으로

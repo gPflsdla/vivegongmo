@@ -6,15 +6,15 @@ import { STAGES } from "./rules.js";
 import { AGE_KEYS } from "./nutrition.js";
 import { checkStage } from "./safety.js";
 import { checkRecipe, ACTIONS, HEAT_ACTIONS, HEATS } from "./quality.js";
-import { household, normalizeUnits, stepUnits } from "./measure.js";
+import { household, normalizeUnits, stepUnits, noTeaspoon } from "./measure.js";
 import { healthPlan, planLines, applyPlan, servingsOf, enforceServing, swapInSteps, shortAmount } from "./health.js";
 import { repairRecipe } from "./repair.js";
 import { recommend, findRecipe, cleanFood } from "./recommend.js";
 
 // 프롬프트·규칙을 바꾸면 이 값을 올려서 예전 저장 결과를 쓰지 않게 한다.
-const CACHE_VERSION = "v26-2026-12-02";
+const CACHE_VERSION = "v27-2026-12-02"; // v27: 찻숟가락 대신 밥숟가락으로만 계량
 // AI가 안 될 때 꺼내 쓸 예전 저장 결과 (최근 것부터)
-const OLD_VERSIONS = ["v25-2026-12-02", "v24-2026-12-02", "v23-2026-12-02", "v22-2026-12-02", "v21-2026-12-01", "v20-2026-12-01", "v19-2026-12-01", "v18-2026-12-01", "v14-2026-12-01", "v8-2026-12-01"]; // v5: 단계별 구조(동작·불·시간·재료), 품질 검사, AI 검수, 집 계량
+const OLD_VERSIONS = ["v26-2026-12-02", "v25-2026-12-02", "v24-2026-12-02", "v23-2026-12-02", "v22-2026-12-02", "v21-2026-12-01", "v20-2026-12-01", "v19-2026-12-01", "v18-2026-12-01", "v14-2026-12-01", "v8-2026-12-01"]; // v5: 단계별 구조(동작·불·시간·재료), 품질 검사, AI 검수, 집 계량
 
 // AI 한 번 부를 때 기다리는 최대 시간. 어르신이 오래 기다리지 않도록.
 const TIMEOUT_MS = 25000;
@@ -142,6 +142,8 @@ export default {
       repairRecipe(result.recipe, recipe);
       // 7) 줄이기로 한 양념이 정말 줄었는지 확인하고, 아니면 코드가 맞춘다.
       const health = applyPlan(result.recipe, plan);
+      // 8) 찻숟가락은 밥숟가락으로 (숟가락은 밥숟가락 하나로만)
+      spoonOnly(result.recipe, health);
       const out = {
         ...result.recipe,
         health,
@@ -168,6 +170,7 @@ export default {
           if (old) {
             // 예전 결과는 예전 코드로 만든 것이라, 지금 코드로 할 수 있는 다듬기(1인분 상한·단계별 재료·말 실수)를 한 번 더
             try { if (Array.isArray(old.steps) && old.steps.every((x) => typeof x === "object")) repairRecipe(old, recipe); } catch { /* 그대로 */ }
+            try { spoonOnly(old, old.health); } catch { /* 그대로 */ }
             return json({ ...old, cached: true, stale: true });
           }
         }
@@ -176,6 +179,15 @@ export default {
     }
   },
 };
+
+// 재료 칸·과정 글·몸 상태 표·주의 문구에 남은 "찻숟가락"을 밥숟가락으로
+function spoonOnly(r, health = []) {
+  for (const i of r.ingredients || []) i.amount = noTeaspoon(i.amount);
+  r.steps = (r.steps || []).map((s) => (typeof s === "string" ? noTeaspoon(s) : { ...s, text: noTeaspoon(s.text) }));
+  r.cautions = (r.cautions || []).map(noTeaspoon);
+  r.summary = noTeaspoon(r.summary);
+  for (const h of health || []) { h.from = noTeaspoon(h.from); h.to = noTeaspoon(h.to); }
+}
 
 const CONDITIONS = ["hypertension", "diabetes", "dyslipidemia"];
 const TODAY = ["indigestion", "sleep"];
@@ -393,13 +405,14 @@ const COMMON_RULES = `[지켜야 할 것]
 - 의학적 조언은 하지 마.
 
 [양 쓰는 법 — 저울 없이 따라 할 수 있게]
-- 재료 amount는 집에서 재는 단위로: 밥숟가락, 찻숟가락, 종이컵(180mL), 개, 모, 줌, 꼬집, 쪽, 대, 손바닥 크기. 무게(g)는 괄호에 같이 적어도 돼. 예: "두부 1/2모 (150g)", "물 1/2종이컵 (90mL)", "소금 1꼬집".
+- 재료 amount는 집에서 재는 단위로: 밥숟가락, 종이컵(180mL), 개, 모, 줌, 꼬집, 쪽, 대, 손바닥 크기. 무게(g)는 괄호에 같이 적어도 돼. 예: "두부 1/2모 (150g)", "물 1/2종이컵 (90mL)", "소금 1꼬집".
 - 재료 성질에 맞는 단위를 써. 숟가락은 가루·장·기름·양념·깨·다진 재료처럼 숟가락으로 뜨는 것에만.
   두부·감자·양파는 "1/2모", "1/4개", 조금이면 "주사위 크기(2cm) 2조각" / 오이·애호박·당근은 "동전 모양으로 썬 3조각" /
   얇게 썬 고기(우삼겹·차돌·불고기감)는 "얇게 썬 5장", 덩어리 고기는 "손바닥 크기 1장", 다진 고기는 "2밥숟가락" /
   느타리·팽이는 "4가닥", "작은 1줌" / 깻잎·상추는 "5장" / 나물은 "1/2줌".
 - "조금, 약간, 적당량, 적당히"는 쓰지 마.
-- 숫자 바로 뒤에 단위를 붙여 써: "1/2종이컵", "2밥숟가락", "1찻숟가락", "1/2모", "2개". ("종이컵 1/2컵", "밥숟가락 2숟가락" ✕)
+- 숟가락은 밥숟가락 하나로만 재. 찻숟가락(티스푼)은 쓰지 마. 밥숟가락보다 적으면 "1/2밥숟가락", "1/3밥숟가락"처럼 나눠 써.
+- 숫자 바로 뒤에 단위를 붙여 써: "1/2종이컵", "2밥숟가락", "1/3밥숟가락", "1/2모", "2개". ("종이컵 1/2컵", "밥숟가락 2숟가락" ✕)
 - 물·육수·양념을 여러 단계에서 나눠 쓰면, 그 단계 글에 그 단계에서 쓸 양을 적고, 나눠 쓴 양을 모두 더하면 재료 칸의 양과 같아야 해. 예: 재료 "물 1/2종이컵" → "물 1/4종이컵을 넣고 갈아요" + "남은 물 1/4종이컵을 부어요".
 
 [불과 시간 — 끓이기·데치기·찌기·볶기·굽기·졸이기 단계는 꼭]
