@@ -89,8 +89,9 @@ export function repairRecipe(recipe, original) {
     if (name.length >= 2 && t.includes(name)) return true;
     const last = ingName.trim().split(/\s+/).pop(); // "소고기 불고기감" → 글에는 "소고기"
     const base = ingName.replace(/^(다진|간|불린|삶은|데친|저염|국|양조|진)\s*/, "");
-    for (const w of [last, base]) if (w && w.length >= 2 && w !== name && t.includes(w.replace(/\s/g, ""))) return true;
-    return name.length < 2 && new RegExp(`(^|[\\s,])${name}(\\s|을|를|이|과|와|에|\\d|$)`).test(text);
+    const plain = ingName.replace(/\s*\(.*?\)\s*/g, ""); // "소고기(양지)" → 글에는 "소고기"
+    for (const w of [last, base, plain]) if (w && w.length >= 2 && w !== name && t.includes(w.replace(/\s/g, ""))) return true;
+    return name.length < 2 && new RegExp(`(^|[\\s,])${name}(\\s|을|를|이|과|와|에|,|\\.|\\d|$)`).test(text);
   };
   for (const s of recipe.steps) {
     const named = recipe.ingredients.filter((ing) => appearsIn(s.text, ing.name)).map((i) => i.name);
