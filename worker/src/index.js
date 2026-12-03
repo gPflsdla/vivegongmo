@@ -3,6 +3,8 @@
 // - POST /api/recommend { mode: "ingredients"|"food", text, profile, today } → 식약처 레시피 3개
 // - POST /api/convert   { recipeId 또는 food, stage: 1|2|3, profile, today } → 바뀐 레시피 JSON
 import { STAGES } from "./rules.js";
+// 저장된 결과라도 다시 바꿀 만큼 큰 문제
+const REDO = /묽은 물|면을 물 .*삶아 건지/;
 import { AGE_KEYS } from "./nutrition.js";
 import { checkStage } from "./safety.js";
 import { checkRecipe, ACTIONS, HEAT_ACTIONS, HEATS } from "./quality.js";
@@ -79,7 +81,10 @@ export default {
       cacheKeyTail = `${Number(body.stage)}:${what}:${who}`;
       const cacheKey = `${CACHE_VERSION}:${cacheKeyTail}`;
       const cached = env.CACHE ? await env.CACHE.get(cacheKey, "json").catch(() => null) : null;
-      if (cached) return json({ ...refresh(cached, recipe, profile, today), cached: true });
+      // 저장된 결과가 나중에 찾은 큰 문제(물만 넣고 간 무스, 물 1/2컵에 면 삶기)를 안고 있으면 새로 바꾼다 (그런 결과만, 한 번)
+      let redo = false;
+      try { redo = !!cached && checkRecipe(cached, recipe).some((x) => REDO.test(x)); } catch { redo = false; }
+      if (cached && !redo) return json({ ...refresh(cached, recipe, profile, today), cached: true });
 
       if (tooMany(request.headers.get("CF-Connecting-IP") || "?")) {
         return json({ error: "지금 쓰는 분이 많아요. 1분 뒤에 다시 눌러 주세요." }, 429);
