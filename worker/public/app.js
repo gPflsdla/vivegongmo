@@ -8,11 +8,16 @@ const $$ = (sel) => [...document.querySelectorAll(sel)];
 
 // ---------- 상태 ----------
 const STAGES = [
-  { no: 1, label: "약한 이로 씹을 수 있어요", short: "약한 이 단계", hint: "나물·조림은 괜찮아요" },
-  { no: 2, label: "잇몸으로 으깰 수 있어요", short: "잇몸 단계", hint: "두부·계란찜이 편해요" },
-  { no: 3, label: "혀로 으깰 수 있어요", short: "혀 단계", hint: "죽·미음이 편해요" },
+  { no: 1, label: "약한 이로 씹어 먹어요", short: "약한 이 단계", hint: "나물·조림은 괜찮아요" },
+  { no: 2, label: "잇몸으로 으깨 먹어요", short: "잇몸 단계", hint: "두부·계란찜이 편해요" },
+  { no: 3, label: "혀로 으깨 먹어요", short: "혀 단계", hint: "죽·미음이 편해요" },
 ];
 const AGES = [["50-64", "50~64세"], ["65-74", "65~74세"], ["75-84", "75~84세"], ["85+", "85세 이상"]];
+// 나이는 '몇 년생'으로 고른다 (연령대보다 바로 떠올리기 쉬움). 영양 기준표는 나이대로 되어 있어 연도로 나이대를 계산한다
+const THIS_YEAR = new Date().getFullYear();
+const BIRTHS = Array.from({ length: THIS_YEAR - 40 - 1925 + 1 }, (_, k) => THIS_YEAR - 40 - k); // 40세 ~ 1925년생
+const ageOf = (birth) => THIS_YEAR - Number(birth);
+const bandOf = (birth) => { const a = ageOf(birth); return a >= 85 ? "85+" : a >= 75 ? "75-84" : a >= 65 ? "65-74" : "50-64"; };
 const SEXES = [["f", "여자"], ["m", "남자"]];
 const CONDS = [
   ["hypertension", "고혈압", "cond_고혈압", "pink"],
@@ -42,6 +47,8 @@ const state = {
     if (!p || typeof p !== "object" || ![1, 2, 3].includes(Number(p.stage))) return null;
     p.stage = Number(p.stage);
     if (p.age === "75+") p.age = "75-84"; // 나이대를 넷으로 나누기 전에 저장한 값
+    if (p.birth && !BIRTHS.includes(Number(p.birth))) p.birth = null;
+    if (p.birth) p.age = bandOf(p.birth); // 연도가 있으면 나이대는 늘 연도에서
     if (!AGES.some(([k]) => k === p.age)) p.age = null;
     if (!SEXES.some(([k]) => k === p.sex)) p.sex = null;
     const conds = Array.isArray(p.conditions) ? p.conditions : typeof p.conditions === "string" ? [p.conditions] : [];
@@ -182,11 +189,22 @@ function renderSetup() {
     ...STAGES.map((s) =>
       el("button", { type: "button", class: "stage" + (d.stage === s.no ? " on" : ""), "aria-pressed": String(d.stage === s.no),
         onclick: () => { d.stage = s.no; keepFocus(renderSetup); } },
-        el("span", { class: "ic-wrap" }, img(`stage_${s.no}`)),
+        el("span", { class: "ic-wrap" }, img(`mouth_${s.no}`)), // 입 상태 그림: 약한 이 · 틀니(잇몸) · 혀
         el("span", {}, el("strong", {}, s.label), el("small", {}, s.hint))),
     ),
   );
-  chipGroup($("#age-chips"), AGES, (v) => d.age === v, (v) => { d.age = v; renderSetup(); });
+  // 몇 년생: 휴대폰의 돌려서 고르는 목록(익숙함). 예전에 나이대만 저장했으면 그 가운데 연도를 먼저 보여 줌
+  const sel = $("#birth-select");
+  if (!sel.options.length) {
+    sel.append(el("option", { value: "" }, "눌러서 고르기"), ...BIRTHS.map((y) => el("option", { value: String(y) }, `${y}년생`)));
+    sel.addEventListener("change", () => {
+      d.birth = sel.value ? Number(sel.value) : null;
+      d.age = d.birth ? bandOf(d.birth) : null;
+      renderSetup();
+    });
+  }
+  sel.value = d.birth ? String(d.birth) : "";
+  $("#birth-age").textContent = d.birth ? `만 ${ageOf(d.birth)}세 즈음이시네요` : "";
   chipGroup($("#sex-chips"), SEXES, (v) => d.sex === v, (v) => { d.sex = v; renderSetup(); });
   const condOn = (v) => (v === "none" ? d.conditions.length === 0 && d.noneChosen : d.conditions.includes(v));
   $("#cond-chips").replaceChildren(
@@ -203,7 +221,7 @@ function renderSetup() {
         artBox(icon, color), label)),
   );
 
-  const ready = p === 1 ? !!d.stage : p === 2 ? !!(d.age && d.sex) : d.conditions.length > 0 || d.noneChosen;
+  const ready = p === 1 ? !!d.stage : p === 2 ? !!(d.birth && d.sex) : d.conditions.length > 0 || d.noneChosen;
   $("#setup-next").disabled = !ready;
   $("#setup-next").textContent = state.edit ? "저장하기" : p === 3 ? "다 됐어요" : "다음";
 }
@@ -211,7 +229,7 @@ function renderSetup() {
 function openSetup(page = 1, edit = false, fresh = false) {
   state.draft = state.profile && !fresh
     ? { ...state.profile, noneChosen: state.profile.conditions.length === 0 }
-    : { stage: 2, age: null, sex: null, conditions: [], noneChosen: false };
+    : { stage: 2, birth: null, age: null, sex: null, conditions: [], noneChosen: false };
   state.page = page;
   state.edit = edit && !!state.profile;
   renderSetup();
@@ -246,7 +264,7 @@ function renderMe() {
   const st = STAGES.find((s) => s.no === p.stage);
   $("#me-stage-ic").replaceChildren(img(`stage_${p.stage}`));
   $("#me-stage").textContent = st.label;
-  $("#me-age").textContent = `${AGES.find((a) => a[0] === p.age)?.[1] ?? "-"} · ${SEXES.find((x) => x[0] === p.sex)?.[1] ?? "-"}`;
+  $("#me-age").textContent = `${p.birth ? `${p.birth}년생` : AGES.find((a) => a[0] === p.age)?.[1] ?? "-"} · ${SEXES.find((x) => x[0] === p.sex)?.[1] ?? "-"}`;
   const conds = CONDS.filter((c) => p.conditions.includes(c[0]));
   $("#me-cond-ic").replaceChildren(img(conds[0]?.[2] ?? "cond_없어요"));
   $("#me-cond").textContent = conds.length ? conds.map((c) => c[1]).join(", ") : "없어요";
@@ -459,12 +477,14 @@ function renderPick() {
     : state.mode === "ingredients"
     ? (none
       ? (unknown.length ? `${josa(`‘${unknown.join(", ")}’`, "은/는")} 레시피 모음에 없는 재료예요.` : "")
-      : `${josa(state.words.join("·"), "으로/로")} 만들 수 있어요`)
+      : `${josa(state.words.join("·"), "으로/로")} 만들어요`)
     : `${josa(`‘${state.text}’`, "과/와")} 비슷한 메뉴예요`;
   const cards = state.items.map((it, k) => {
     const mp = it.mealPercent || {};
     const salty = it.badges.some((b) => /짠/.test(b));
-    return el("article", { class: "card rec" },
+    // 카드 어디를 눌러도 고르기 ('이걸로 할래요' 버튼까지 내려가지 않아도)
+    const pick = () => convert({ recipeId: it.id, name: it.name, icon: dishIcon(it.name, it.category, it.method) });
+    return el("article", { class: "card rec tappable", onclick: (e) => { if (!e.target.closest("button, a")) { tap("go"); pick(); } } },
       el("div", { class: `art-box ${TILE_COLORS[k % TILE_COLORS.length]}` },
         el("div", { class: "badges" }, ...it.badges.map((b) => el("span", { class: "badge" + (/많아요|짠|기름|피하기/.test(b) ? " warn" : "") }, b))),
         el("div", { class: "art" }, img(dishIcon(it.name, it.category, it.method), it.name))),
@@ -479,7 +499,7 @@ function renderPick() {
           : el("div", { class: "ing-row" }, el("span", {}, "주재료"), miniIngs(it.mainIngredients, it.amounts)),
         it.matched.length && it.missing.length ? el("div", { class: "ing-row" }, el("span", {}, "장 볼 재료"), miniIngs(it.missing, it.amounts, true)) : null,
         it.seasonings?.length ? el("p", { class: "season-line" }, el("b", {}, "양념·물 "), it.seasonings.join(", ")) : null,
-        el("button", { class: "btn primary", onclick: () => convert({ recipeId: it.id, name: it.name, icon: dishIcon(it.name, it.category, it.method) }) }, "이걸로 할래요")));
+        el("button", { class: "btn primary", onclick: pick }, "이걸로 할래요")));
   });
   if (state.notFood || state.vague) {
     // 음식 이름이 아닌 말을 '그대로 바꾸기'로 AI에 보내지 않는다
@@ -508,12 +528,16 @@ async function convert({ recipeId, food, name, icon }) {
   state.converting = true;
   state.lastAction = () => convert({ recipeId, food, name, icon });
   const st = STAGES.find((s) => s.no === state.profile.stage);
-  openWait(`${josa(name, "을/를")} ${st.short.replace(" 단계", "")}용으로 바꾸고 있어요`, [
-    "재료와 양을 맞추고 있어요",
+  // 기다리는 동안 '무엇을 고려해서' 만드는지 보여 준다 (예: "고혈압·소화를 고려한 레시피를 만들고 있어요")
+  const care = careWords();
+  const mouth = st.label.replace(/ 먹어요$/, "");
+  openWait(care.length ? `${josa(care.join("·"), "을/를")} 고려한 레시피를 만들고 있어요` : `${josa(name, "을/를")} ${mouth} 먹게 바꾸고 있어요`, [
+    ...(care.length ? [`${mouth} 먹게 바꾸고 있어요`] : []),
+    ...careSteps(),
     "불 세기와 시간을 확인하고 있어요",
     "한 번 더 꼼꼼히 살펴보고 있어요",
-    "거의 다 됐어요",
   ]);
+  $("#wait-bubble").textContent = care.length ? "맞춤 중" : "보글보글";
   try {
     const r = await api("/api/convert", { recipeId, food, stage: state.profile.stage, profile: profileForApi(), today: todayForApi() }, true);
     state.recipe = { ...r, icon: icon || dishIcon(r.title) };
@@ -553,6 +577,20 @@ function renderPrep() {
     ...seasons.map((i, k) => row(i, k + mains.length)),
   );
   const fit = r.health || [];
+  // AI가 이 분 상태에 맞춰 무엇을 바꿨는지 맨 위에 크게 (씹기 단계 + 지병 + 오늘 몸 상태)
+  const st0 = STAGES.find((s) => s.no === r.stage) || STAGES[1];
+  const lines = [[st0.short, `${st0.label.replace(/ 먹어요$/, "")} 먹게 부드럽게`]];
+  for (const k of state.fromMy ? [] : state.profile?.conditions || []) {
+    const lab = CONDS.find((x) => x[0] === k)?.[1];
+    const why = { hypertension: "혈압", diabetes: "당뇨", dyslipidemia: "콜레스테롤" }[k];
+    const changed = fit.filter((h) => h.why.includes(why)).map((h) => h.name);
+    if (lab) lines.push([lab, changed.length ? `${changed.slice(0, 3).join("·")} 줄였어요` : "원래 싱거워서 그대로예요"]);
+  }
+  if (!state.fromMy && state.today === "indigestion") lines.push(["소화", "맵고 기름진 것을 줄였어요"]);
+  if (!state.fromMy && state.today === "sleep") lines.push(["잠", "카페인 재료를 뺐어요"]);
+  $("#prep-ai").replaceChildren(
+    el("b", { class: "prep-ai-title" }, el("span", { "aria-hidden": "true" }, "✨ "), "AI가 맞춰 바꿨어요"),
+    el("ul", {}, ...lines.map(([k, v]) => el("li", {}, el("span", { class: "tag" }, k), el("span", {}, v)))));
   $("#prep-health-wrap").hidden = fit.length === 0;
   $("#prep-health").replaceChildren(...fit.map((h) =>
     el("li", {}, el("b", { class: "inline" }, h.name), ` ${h.from} → `, el("b", { class: "inline" }, h.to), el("small", {}, ` (${h.why.join("·")})`))));
@@ -1210,6 +1248,19 @@ function showError(err) {
 function profileForApi() {
   const p = state.profile;
   return { sex: p.sex, age: p.age, conditions: p.conditions, stage: p.stage };
+}
+// 지병·오늘 몸 상태를 사람 말로: ["고혈압", "당뇨", "소화"]
+function careWords() {
+  const c = (state.profile?.conditions || []).map((k) => CONDS.find((x) => x[0] === k)?.[1]).filter(Boolean);
+  const t = { indigestion: "소화", sleep: "잠 못 잔 날" }[state.today];
+  return t ? [...c, t] : c;
+}
+function careSteps() {
+  const m = { hypertension: "간장·소금을 줄이고 있어요", diabetes: "설탕·꿀을 줄이고 있어요", dyslipidemia: "기름을 줄이고 있어요" };
+  const out = (state.profile?.conditions || []).map((k) => m[k]).filter(Boolean);
+  if (state.today === "indigestion") out.push("맵고 기름진 조리법을 바꾸고 있어요");
+  if (state.today === "sleep") out.push("카페인이 든 재료를 빼고 있어요");
+  return out;
 }
 function todayForApi() {
   return state.today === "ok" ? [] : [state.today];

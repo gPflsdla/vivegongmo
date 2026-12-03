@@ -51,7 +51,10 @@ export function repairRecipe(recipe, original) {
   recipe.steps = recipe.steps.map((s) => ({ ...s, text: fix(s.text) }));
   recipe.summary = fix(recipe.summary || "");
   // 주의 문구가 "~만들어서."처럼 끊긴 말로 끝나면 "~만들어요."로
-  recipe.cautions = (recipe.cautions || []).map((c) => fix(c).replace(/(어|아|여|해|워|와|춰|져|쳐|켜|혀|겨)서\.$/, "$1요."));
+  // '약한 이로 씹을 수 있어요' → '약한 이로 씹어 먹어요' (할 수 있다보다 바로 말하기, 혜린 의견)
+  const direct = (t) => t.replace(/씹을 수 있어요/g, "씹어 먹어요").replace(/으깰 수 있어요/g, "으깨 먹어요").replace(/삼킬 수 있어요/g, "삼켜 먹어요");
+  recipe.summary = direct(recipe.summary || "");
+  recipe.cautions = (recipe.cautions || []).map((c) => direct(fix(c).replace(/(어|아|여|해|워|와|춰|져|쳐|켜|혀|겨)서\.$/, "$1요.")));
   recipe.cautions = (recipe.cautions || []).map(fix);
 
   for (const i of recipe.ingredients) i.prep = fix(i.prep || "");

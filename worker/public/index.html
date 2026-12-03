@@ -67,24 +67,26 @@
           <h1 class="title center">평소에 어떻게<br />드시나요?</h1>
           <p class="sub center">가장 비슷한 것 하나만 골라 주세요</p>
           <div class="stage-list" id="stage-list"></div>
-          <p class="fine center">잘 모르겠으면 2번을 고르세요. 나중에 바꿀 수 있어요.</p>
+          <p class="fine center">잘 모르겠으면 2번을 고르세요. 나중에 바꿔도 돼요.</p>
         </div>
 
         <div class="setup-page" data-page="2" hidden>
-          <h1 class="title center">나이와 성별을<br />알려 주세요</h1>
+          <h1 class="title center">몇 년생이신가요?</h1>
           <p class="sub center">한 끼에 필요한 영양을 계산해 드려요</p>
-          <h2>나이</h2>
-          <div class="seg" id="age-chips"></div>
+          <h2><label for="birth-select">태어난 해</label></h2>
+          <div class="birth-pick">
+            <select id="birth-select" class="birth-select"></select>
+            <p class="birth-age" id="birth-age" aria-live="polite"></p>
+          </div>
           <h2>성별</h2>
           <div class="seg" id="sex-chips"></div>
-          <p class="fine center">이 폰에만 저장되고, 어디에도 보내지 않아요.</p>
+          <p class="fine center faint">이 폰에만 저장되고, 어디에도 보내지 않아요.</p>
         </div>
 
         <div class="setup-page" data-page="3" hidden>
-          <h1 class="title center">앓고 계신 병이<br />있으신가요?</h1>
+          <h1 class="title center">지병이<br />있으신가요?</h1>
           <p class="sub center">여러 개 골라도 돼요. 맞춰서 추천해 드려요</p>
           <div class="cond-grid" id="cond-chips"></div>
-          <p class="note warn">콩팥병이 있으시면 드시는 양을 의사·영양사 선생님과 꼭 상담하세요.</p>
         </div>
 
         <button class="btn primary big sticky" id="setup-next">다음</button>
@@ -99,8 +101,14 @@
         <span class="hello"><span id="hello">좋은 아침이에요</span><i class="sun"></i></span>
         <h1 class="title deco-r">오늘은 뭘 드실까요?</h1>
 
-        <h2>오늘 몸은 어떠세요?</h2>
-        <div class="chips" id="today-chips"></div>
+        <!-- 오늘 몸 상태: 말하기 버튼과 헷갈리지 않게 따로 상자로 -->
+        <section class="today-box" aria-labelledby="today-title">
+          <h2 id="today-title"><span class="today-ic" aria-hidden="true">🩺</span> 오늘 몸은 어떠세요?</h2>
+          <p class="today-sub">하나 고르면 레시피에 반영돼요</p>
+          <div class="chips" id="today-chips"></div>
+        </section>
+
+        <h2 class="say-title">무엇을 만들까요?</h2>
 
         <p class="say-hint" id="say-hint"><span aria-hidden="true">👇</span> 아래를 <b>누르고</b> 말씀만 하세요</p>
         <div class="big-cards">
@@ -142,7 +150,7 @@
           </div>
           <button type="button" class="me-row" data-page="1"><span class="ic-wrap mint" id="me-stage-ic"></span><span><small>씹는 힘</small><b id="me-stage"></b></span><i>바꾸기 ›</i></button>
           <button type="button" class="me-row" data-page="2"><span class="ic-wrap butter"><img src="/icons/mascot_happy.svg" alt="" /></span><span><small>나이·성별</small><b id="me-age"></b></span><i>바꾸기 ›</i></button>
-          <button type="button" class="me-row" data-page="3"><span class="ic-wrap pink" id="me-cond-ic"></span><span><small>앓고 있는 병</small><b id="me-cond"></b></span><i>바꾸기 ›</i></button>
+          <button type="button" class="me-row" data-page="3"><span class="ic-wrap pink" id="me-cond-ic"></span><span><small>지병</small><b id="me-cond"></b></span><i>바꾸기 ›</i></button>
         </section>
         <p class="fine">삼킬 때 사레가 자주 들리면 먼저 의사·치과 선생님과 상담하세요.</p>
       </section>
@@ -188,7 +196,7 @@
       <section class="screen" data-screen="my" hidden>
         <button class="back" data-go="home">돌아가기</button>
         <h1 class="title">내가 만든<br />레시피</h1>
-        <p class="sub" id="my-sub">이 휴대폰에 저장된 레시피예요. 누르면 바로 다시 볼 수 있어요.</p>
+        <p class="sub" id="my-sub">이 휴대폰에 저장된 레시피예요. 누르면 바로 다시 봐요.</p>
         <div id="my-list" class="my-list"></div>
         <div class="empty" id="my-empty" hidden>
           <div class="sad-circle"><div class="art" data-mood="sleep" data-size="big"></div></div>
@@ -208,6 +216,7 @@
           <span class="badge" id="prep-stage"></span>
           <h1 class="title" id="prep-title"></h1>
           <p class="sub" id="prep-summary"></p>
+          <div class="prep-ai" id="prep-ai" aria-label="AI가 맞춰 바꾼 내용"></div>
           <div class="prep-grid">
             <div class="card">
               <h2>재료 <small>1인분</small></h2>
@@ -295,7 +304,7 @@
       <section class="screen center-screen" data-screen="wait" hidden>
         <div class="wait-art art-box mint">
           <div class="art" data-mood="sleep" data-size="big"></div>
-          <span class="hand bubble">보글보글</span>
+          <span class="hand bubble" id="wait-bubble">보글보글</span>
         </div>
         <h1 class="title center" id="wait-title">찾고 있어요</h1>
         <div class="dots" aria-hidden="true"><i></i><i></i><i></i></div>
