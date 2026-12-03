@@ -18,6 +18,8 @@ export function repairRecipe(recipe, original) {
   const fix = (t) => String(t)
     .replace(/([어아해워])여([.!,\s]|$)/g, "$1요$2")
     .replace(/(물|육수|국물|소스)(을|를) 부고/g, "$1$2 붓고")
+    .replace(/(\d(?:종이컵|밥숟가락|꼬집|개|모|줌|장|쪽|조각|토막|대|마리|가닥|공기))\s+(을|를|에|으로|로|과|와|이|가|은|는|도|만)(?=[\s,.]|$)/g, "$1$2") // "1/4종이컵 에" → "1/4종이컵에"
+    .replace(/(\d(?:종이컵|밥숟가락|꼬집|개|모|줌|장|쪽|조각|토막|대|마리|가닥|공기))\s+([,.])/g, "$1$2") // "1/4종이컵 ," → "1/4종이컵,"
     .replace(/(을|를) 부고/g, "$1 붓고") // "물 1종이컵을 부고", "재료를 부고"
     .replace(/(기름|식용유|올리브유|버터)([^.]*?)달여요/g, "$1$2달궈요") // 기름을 '달여요'(약 달이기)가 아니라 '달궈요'
     // "1/2봉와", "1장를"처럼 양 뒤 조사가 받침과 안 맞는 것
@@ -137,6 +139,21 @@ export function repairRecipe(recipe, original) {
       const has = c >= 0 && c < 11172 && c % 28 !== 0;
       const pick = { 을: has ? "을" : "를", 를: has ? "을" : "를", 이: has ? "이" : "가", 가: has ? "이" : "가", 과: has ? "과" : "와", 와: has ? "과" : "와", 은: has ? "은" : "는", 는: has ? "은" : "는", 도: "도" };
       recipe.steps = recipe.steps.map((s) => ({ ...s, text: s.text.replace(re, (m, pre, j) => `${pre}${inList}${j ? pick[j] : ""}`) }));
+    }
+  }
+
+  // 4-2) 과정 글에는 나오는데 재료 칸에 빠진 원래 레시피 재료를 원래 무게(1인분)로 채운다
+  //      (시저 샐러드: 글에는 도미살·식빵·파마산 치즈, 재료 칸엔 없음 → 장 볼 때·준비할 때 빠짐)
+  if (original) {
+    const n = servingsOf(original);
+    const allText = recipe.steps.map((st) => st.text).join(" ").replace(/\s/g, "");
+    const merged = new Map();
+    for (const { name, g } of parseGrams(original.ingredientsText)) merged.set(name, (merged.get(name) || 0) + g);
+    for (const [name, g] of merged) {
+      if (name.length < 2 || !allText.includes(name.replace(/\s/g, ""))) continue;
+      if (recipe.ingredients.some((i) => same(i.name, name) || i.name.replace(/\s/g, "").includes(name) || name.includes(i.name.replace(/\s/g, "")))) continue;
+      if (/^(물|육수|소스|양념|반죽|국물)$/.test(name)) continue;
+      recipe.ingredients.push({ name, amount: household(name, `${Math.max(0.5, Math.round((g / n) * 2) / 2)}g`), prep: "" });
     }
   }
 

@@ -62,5 +62,10 @@ t("수제비 물 180mL → 끓일 물 모자람 지적", checkRecipe(sujebi, nul
 t("고구마맛탕은 국물 요리로 안 봄", !checkRecipe({ ...sujebi, title: "고구마맛탕" }, null).some((x) => x.includes("국물 요리인데")));
 const pat = { title: "팥죽", summary: "", ingredients: [{ name: "팥", amount: "50g" }, { name: "물", amount: "2종이컵 (360mL)" }], steps: [{ text: "팥과 물 2종이컵을 중불에서 30분 동안 끓여요.", action: "끓이기", heat: "중불", minutes: 30, uses: ["팥", "물"] }] };
 t("마른 팥을 불리지 않고 30분 → 지적", checkRecipe(pat, null).some((x) => x.includes("불리지 않고")));
+// 14차: 전분은 끓여야 걸쭉해짐
+const raw = { title: "x", summary: "", ingredients: [{ name: "전분", amount: "1밥숟가락" }], steps: [{ text: "갈은 건더기에 전분을 넣고 섞어 걸쭉하게 만들어요.", action: "섞기", uses: ["전분"] }] };
+t("전분을 섞기만 하고 걸쭉하게 → 지적", checkRecipe(raw, null).some((x) => x.includes("끓여야 걸쭉")));
+const hot = { ...raw, steps: [{ text: "전분물을 넣고 약불에서 1분 동안 섞어 걸쭉하게 만들어요.", action: "섞기", heat: "약불", uses: ["전분"] }] };
+t("약불에서 섞으면 괜찮음", !checkRecipe(hot, null).some((x) => x.includes("끓여야 걸쭉")));
 console.log(bad ? `${bad}개 실패` : "모두 통과");
 if (bad) process.exit(1);

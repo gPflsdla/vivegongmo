@@ -175,6 +175,13 @@ export function checkRecipe(recipe, original = null) {
     if (!soaked && boil < 50) add(`마른 '${bean.name}'을(를) 불리지 않고 ${boil}분만 끓여. 그러면 덜 익어 딱딱해. 물에 6시간 이상 불리는 단계를 넣거나, 삶은 ${bean.name}(시판)을 쓰거나, 50분 이상 푹 삶아.`);
   }
 
+  // 전분·밀가루로 걸쭉하게 하려면 끓여야 한다 (섞기만 하면 묽은 채로)
+  const thickIdx = recipe.steps.findIndex((s) => /걸쭉/.test(s.text) && /전분|녹말|밀가루|찹쌀가루/.test(s.text));
+  if (thickIdx >= 0) {
+    const heated = recipe.steps.slice(thickIdx).some((s) => HEAT_ACTIONS.has(s.action) || /끓|졸|데워|익혀|가열|전자레인지|센불|중불|약불/.test(s.text) || s.heat);
+    if (!heated) add(`${thickIdx + 1}단계에서 전분(밀가루)을 섞기만 해서 걸쭉하게 한다고 했어. 전분은 끓여야 걸쭉해져. 냄비에 넣고 약불에서 1~2분 저어 가며 끓이는 단계로 고쳐.`);
+  }
+
   // 재료가 과정 어디에도 안 쓰임
   for (const i of ings) {
     const used = recipe.steps.some((s) => s.uses.some((u) => same(u, i.name)) || textHas(s.text, i.name));

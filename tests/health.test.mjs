@@ -109,5 +109,11 @@ const brine = { title: "오이무침", ingredients: [{ name: "오이", amount: "
 repairRecipe(brine, null);
 t("절였다 헹구는 소금은 그대로", brine.ingredients[1].amount.startsWith("1/2밥숟가락"));
 
+// 14차: 과정 글에 나오는데 재료 칸에 빠진 원래 재료는 원래 무게로 채움, 단위 뒤 띄어쓰기
+const miss = { title: "잡채", ingredients: [{ name: "당면", amount: "1/4줌 (20g)" }], steps: [{ text: "당면과 당근을 볶아요.", uses: [] }, { text: "물 1/4종이컵 , 간장을 넣어요.", uses: [] }] };
+repairRecipe(miss, findRecipe("825"));
+t("글에 나온 '당근'이 재료 칸에 없으면 원래 무게(5g)로 채움", miss.ingredients.some((i) => i.name === "당근" && /5g/.test(i.amount)));
+t("'1/4종이컵 ,' → '1/4종이컵,'", miss.steps[1].text.includes("1/4종이컵,"));
+
 console.log(bad ? `${bad}개 실패` : "모두 통과");
 process.exit(bad ? 1 : 0);
