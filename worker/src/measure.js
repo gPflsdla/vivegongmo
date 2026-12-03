@@ -194,6 +194,8 @@ function fromMetric(name = "", amount = "") {
     // 한 개씩 세는 것(장·가닥·마리·쪽·뿌리·줌)은 정수로
     if (unitName === "마리" && g <= 3 && v / g > 15) return `${nice(v / 20)}줌 (${metric})`; // 멸치 30마리 → 1과 1/2줌
     if (unitName === "개" && g <= 20 && v / g >= 1) return `${Math.round(v / g)}개 (${metric})`; // 굴·딸기처럼 작은 건 정수로
+    // 마늘 1g을 '1쪽'(약 5g)이라 하면 5배를 넣게 된다 → 1쪽보다 적으면 '1/4쪽'처럼
+    if (unitName === "쪽" && v / g < 0.75) return `${pre}${nice(v / g) || "1/4"}쪽 (${metric})`;
     if ((["장", "가닥", "쪽", "뿌리", "꼬집", "알"].includes(unitName) || (unitName === "마리" && g <= 60)) || (unitName === "줌" && g <= 5)) {
       return `${pre}${Math.max(1, Math.round(v / g))}${unitName} (${metric})`;
     }
