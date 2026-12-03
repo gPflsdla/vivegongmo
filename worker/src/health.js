@@ -2,7 +2,7 @@
 // AI에게 "줄여 줘"라고만 하면 양을 그대로 두는 일이 많아서(2026-12-01 시험),
 // 원래 레시피의 무게를 읽어 줄일 양을 미리 계산해 AI에게 주고, 변환 뒤에도 그 양이 지켜졌는지 확인해 맞춘다.
 // 일반 식생활 안내 수준이며 치료식이 아니다.
-import { household, nice } from "./measure.js";
+import { household, nice, toMl, spoonGrams } from "./measure.js";
 import { same } from "./quality.js";
 
 // [조건, 재료 이름 규칙, 곱할 값, 이유]
@@ -169,6 +169,39 @@ export function applyPlan(recipe, plan) {
       if (from === to) { from = `${from} (${p.from}g)`; to = `${to} (${nowG}g)`; }
       shown.push({ name: ing.name, from, to, why: p.why });
     }
+  }
+  return shown;
+}
+
+// 원래 레시피가 없는 음식(말로 입력한 '김치찌개' 등)은 줄일 기준 무게가 없다.
+// 그래서 1인분에 보통 쓰는 양(1/2밥숟가락쯤)의 반, 즉 1/4밥숟가락(약 3.75mL)을 넘지 않게 맞춘다.
+// 소금은 1g(2꼬집)까지. 잠 못 잔 날의 카페인 재료는 뺀다. 일반 식생활 안내 수준이며 치료식이 아니다.
+const FREE_CAP_ML = 3.75;
+export function capForHealth(recipe, profile = {}, today = []) {
+  const on = new Set([...(profile.conditions || []), ...today]);
+  const shown = [];
+  if (!on.size) return shown;
+  for (const ing of [...recipe.ingredients]) {
+    const hit = HEALTH_RULES.filter(([key, re]) => on.has(key) && re.test(ing.name.replace(/\s/g, "")));
+    if (!hit.length) continue;
+    const why = [...new Set(hit.map((h) => h[3]))];
+    if (hit.some((h) => h[2] === 0)) {
+      recipe.ingredients.splice(recipe.ingredients.indexOf(ing), 1);
+      recipe.steps = recipe.steps.map((s) => ({ ...s, uses: (s.uses || []).filter((u) => !same(u, ing.name)) }));
+      shown.push({ name: ing.name, from: shortAmount(ing.amount), to: "뺐어요", why });
+      continue;
+    }
+    const per = spoonGrams(ing.name) / 15; // 1mL의 무게
+    const nowG = gramsOf(ing.amount) ?? (toMl(ing.amount) ? toMl(ing.amount) * per : null);
+    if (nowG == null) continue; // '청양고추 1개'처럼 숟가락으로 재지 않는 건 그대로
+    // 매운 양념은 '속 편하게'만 해당하면 1/2밥숟가락까지 (카레 가루를 1/4로 줄이면 카레 맛이 안 난다)
+    const capMl = hit.every((h) => h[0] === "indigestion") ? FREE_CAP_ML * 2 : FREE_CAP_ML;
+    const capG = /소금|죽염|천일염/.test(ing.name) ? 1 : Math.round(capMl * per * 10) / 10;
+    if (nowG <= capG * 1.1) continue; // AI가 이미 충분히 줄였으면 그대로
+    const old = shortAmount(ing.amount);
+    ing.amount = household(ing.name, `${capG}g`);
+    swapInSteps(recipe, ing.name, old, shortAmount(ing.amount));
+    shown.push({ name: ing.name, from: sameUnit(old, shortAmount(ing.amount)), to: shortAmount(ing.amount), why });
   }
   return shown;
 }

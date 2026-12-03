@@ -41,7 +41,7 @@ t("잘 된 레시피는 문제 없음", p5.length === 0 || (console.log("   ", p
 // 6) 계량 바꾸기
 t("물 90g → 1/2종이컵", household("물", "90g").startsWith("1/2종이컵"));
 t("두부 150g → 1/2모", household("두부", "150g").startsWith("1/2모"));
-t("소금 1g → 1꼬집", household("소금", "1g").startsWith("1꼬집"));
+t("소금 1g → 2꼬집 (1꼬집은 약 0.5g)", household("소금", "1g").startsWith("2꼬집"));
 t("새우 45g → 5마리", household("생새우", "45g").startsWith("5마리"));
 t("두부 20g → 주사위 크기 조각 (숟가락 아님)", household("두부", "20g").startsWith("주사위 크기(2cm) 2조각"));
 t("우삼겹 50g → 얇게 썬 5장", household("우삼겹", "50g").startsWith("얇게 썬 5장"));

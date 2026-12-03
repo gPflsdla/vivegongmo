@@ -18,6 +18,8 @@ export function repairRecipe(recipe, original) {
   const fix = (t) => String(t)
     .replace(/([어아해워])여([.!,\s]|$)/g, "$1요$2")
     .replace(/(물|육수|국물|소스)(을|를) 부고/g, "$1$2 붓고")
+    .replace(/(종이컵|밥숟가락)(을|를) 부고/g, "$1$2 붓고") // "물 1종이컵을 부고"
+    .replace(/(잘게|작게|손으로)\s*부(셔|숴|어)?요/g, "$1 부숴요") // "잘게 부요", "부셔요"
     .replace(/요요([.!]|$)/g, "요$1")
     // "첫 번째 단계에서 끓인 육수에" → "끓인 육수에" (화면엔 한 단계씩 보여서 단계 번호로 가리키면 헷갈림)
     .replace(/(첫|두|세|네|다섯|여섯|일곱|\d+)\s*번째\s*(단계|과정)에서\s*/g, "")
@@ -25,6 +27,13 @@ export function repairRecipe(recipe, original) {
   recipe.steps = recipe.steps.map((s) => ({ ...s, text: fix(s.text) }));
   recipe.summary = fix(recipe.summary || "");
   recipe.cautions = (recipe.cautions || []).map(fix);
+
+  for (const i of recipe.ingredients) i.prep = fix(i.prep || "");
+  // 양 칸에 이름이 또 들어간 것: "대파" + "대파 1대" → 화면에 '대파 대파 1대'
+  for (const i of recipe.ingredients) {
+    const a = String(i.amount || "");
+    if (a.startsWith(`${i.name} `) && /\d/.test(a.slice(i.name.length))) i.amount = a.slice(i.name.length).trim();
+  }
 
   // 2) 하나 마나 한 손질 문구 지우기
   for (const i of recipe.ingredients) if (FILLER_PREP.test(String(i.prep || "").trim())) i.prep = "";
@@ -129,6 +138,11 @@ export function repairRecipe(recipe, original) {
     const named = recipe.ingredients.filter((ing) => appearsIn(s.text, ing.name)).map((i) => i.name);
     s.uses = named.length ? named : (s.uses || []).filter((u) => recipe.ingredients.some((i) => i.name === u));
   }
+  // 6-1) 기름만 두르고 '1분 볶아요'(빈 팬 볶기) → '달궈요'
+  const PAN_OIL = /기름|식용유|올리브유|버터|현미유|포도씨유/;
+  recipe.steps = recipe.steps.map((st) => (st.action === "볶기" && (st.uses || []).length && st.uses.every((u) => PAN_OIL.test(u)) && /볶아요/.test(st.text)
+    ? { ...st, text: st.text.replace(/볶아요/, "달궈요") } : st));
+
   // 7) 물·육수를 여러 단계에 나눠 쓰는데 합이 재료 칸보다 많으면, 재료 칸을 합에 맞춘다
   //    (재료 칸 '물 1종이컵'인데 글에는 1종이컵 + 1/2종이컵 → 장 볼 때·준비할 때 모자람)
   for (const i of recipe.ingredients) {

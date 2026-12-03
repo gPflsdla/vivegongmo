@@ -7,7 +7,7 @@ import { AGE_KEYS } from "./nutrition.js";
 import { checkStage } from "./safety.js";
 import { checkRecipe, ACTIONS, HEAT_ACTIONS, HEATS } from "./quality.js";
 import { household, normalizeUnits, stepUnits, noTeaspoon } from "./measure.js";
-import { healthPlan, planLines, applyPlan, servingsOf, enforceServing, swapInSteps, shortAmount } from "./health.js";
+import { healthPlan, planLines, applyPlan, capForHealth, servingsOf, enforceServing, swapInSteps, shortAmount } from "./health.js";
 import { repairRecipe } from "./repair.js";
 import { recommend, findRecipe, cleanFood } from "./recommend.js";
 
@@ -141,7 +141,8 @@ export default {
       if (recipe) enforceServing(result.recipe, recipe);
       repairRecipe(result.recipe, recipe);
       // 7) 줄이기로 한 양념이 정말 줄었는지 확인하고, 아니면 코드가 맞춘다.
-      const health = applyPlan(result.recipe, plan);
+      // 원래 레시피가 없는 음식은 1인분 상한으로 (말로 입력한 '제육볶음'에 고혈압이어도 간장 1밥숟가락 그대로이던 문제)
+      const health = recipe ? applyPlan(result.recipe, plan) : capForHealth(result.recipe, profile, today);
       // 8) 찻숟가락은 밥숟가락으로 (숟가락은 밥숟가락 하나로만)
       spoonOnly(result.recipe, health);
       const out = {
@@ -182,7 +183,7 @@ export default {
             try {
               if (methodIssues(base, today, Number(st)).length) break;
               repairRecipe(base, recipe);
-              const health = applyPlan(base, healthPlan(recipe, profile, today));
+              const health = recipe ? applyPlan(base, healthPlan(recipe, profile, today)) : capForHealth(base, profile, today);
               spoonOnly(base, health);
               // 실제로 줄인 게 없으면 줄였다고 말하지 않는다
               base.cautions = [health.length
@@ -208,7 +209,13 @@ function refresh(out, recipe, profile, today) {
       swapInSteps(out, i.name, before, shortAmount(i.amount));
     }
     repairRecipe(out, recipe);
-    const health = recipe ? applyPlan(out, healthPlan(recipe, profile, today)) : out.health || [];
+    let health;
+    if (recipe) health = applyPlan(out, healthPlan(recipe, profile, today));
+    else {
+      // 예전에 저장된 결과는 상한이 없던 때 것일 수 있어 한 번 더 맞추고, 전에 적힌 줄과 합친다 (같은 재료는 새 줄로)
+      const fresh = capForHealth(out, profile, today);
+      health = [...(out.health || []).filter((h) => !fresh.some((f) => f.name === h.name)), ...fresh];
+    }
     spoonOnly(out, health);
     out.health = health;
   } catch { /* 못 다듬으면 그대로 */ }

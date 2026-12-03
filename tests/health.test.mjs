@@ -1,5 +1,5 @@
 // 몸 상태별 양 조절(worker/src/health.js) 시험. 실행: npm test
-import { healthPlan, applyPlan, parseGrams, servingsOf, enforceServing } from "../worker/src/health.js";
+import { healthPlan, applyPlan, capForHealth, parseGrams, servingsOf, enforceServing } from "../worker/src/health.js";
 import { repairRecipe } from "../worker/src/repair.js";
 import { findRecipe } from "../worker/src/recommend.js";
 import { toMl, household } from "../worker/src/measure.js";
@@ -87,6 +87,18 @@ t("물 2mL → 꼬집 아님", !household("물", "2mL").includes("꼬집"));
 const water = { title: "x", ingredients: [{ name: "물", amount: "1종이컵 (180mL)", prep: "" }], steps: [{ text: "물 1종이컵을 끓여요.", uses: ["물"] }, { text: "물 1/2종이컵을 붓고 갈아요.", uses: ["물"] }] };
 repairRecipe(water, null);
 t("물 1종이컵 + 1/2종이컵 → 재료 칸 1과 1/2종이컵", water.ingredients[0].amount.startsWith("1과 1/2종이컵"));
+
+// 11차: 원래 레시피가 없는 음식(말로 입력)도 몸 상태에 맞춰 1인분 상한
+const jeyukFree = { title: "제육볶음", ingredients: [{ name: "간장", amount: "1밥숟가락" }, { name: "설탕", amount: "1/2밥숟가락" }, { name: "청양고추", amount: "1개" }], steps: [{ text: "간장 1밥숟가락, 설탕 1/2밥숟가락을 섞어요.", uses: ["간장", "설탕"] }] };
+const capped = capForHealth(jeyukFree, { conditions: ["hypertension"] }, []);
+t("말로 입력한 제육볶음 + 고혈압 → 간장 1밥숟가락이 1/4밥숟가락으로, 과정 글도", capped.length === 1 && jeyukFree.ingredients[0].amount.startsWith("1/4밥숟가락") && jeyukFree.steps[0].text.includes("간장 1/4밥숟가락"));
+t("고혈압만이면 설탕은 그대로", jeyukFree.ingredients[1].amount === "1/2밥숟가락");
+t("몸 상태 없으면 아무것도 안 바꿈", capForHealth({ ingredients: [{ name: "간장", amount: "1밥숟가락" }], steps: [] }, { conditions: [] }, []).length === 0);
+const curry = { ingredients: [{ name: "카레 가루", amount: "1밥숟가락" }], steps: [] };
+capForHealth(curry, { conditions: [] }, ["indigestion"]);
+t("소화 안 되는 날 카레 가루는 1/2밥숟가락까지 (1/4로 줄이면 카레가 안 됨)", curry.ingredients[0].amount.startsWith("1/2밥숟가락"));
+const coffee = { ingredients: [{ name: "커피", amount: "1밥숟가락" }], steps: [{ text: "커피를 넣어요.", uses: ["커피"] }] };
+t("잠 못 잔 날 커피는 뺌", capForHealth(coffee, {}, ["sleep"])[0].to === "뺐어요" && coffee.ingredients.length === 0);
 
 console.log(bad ? `${bad}개 실패` : "모두 통과");
 process.exit(bad ? 1 : 0);
