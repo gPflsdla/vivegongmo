@@ -304,6 +304,8 @@ h2 small { font-weight: 500; color: var(--sub); font-size: 15px; margin-left: 6p
 .note b { display: block; color: var(--warn-ink); margin-bottom: 4px; }
 .note ul { margin: 0; padding-left: 20px; }
 .bars { display: grid; grid-template-columns: auto 1fr auto; gap: 8px 12px; align-items: center; font-size: 16px; margin-top: 8px; }
+.bars .bar-num { display: inline-flex; align-items: baseline; gap: 6px; justify-content: flex-end; white-space: nowrap; }
+.bars .bar-num small { color: var(--sub); font-size: 14px; font-weight: 500; }
 .bar { height: 12px; border-radius: 99px; background: #f1eeea; overflow: hidden; }
 .bar > span { display: block; height: 100%; border-radius: 99px; background: var(--accent); }
 

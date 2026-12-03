@@ -406,14 +406,17 @@ async function findRecipes(mode, text) {
   }
 }
 
-function bars(p) {
-  const row = (label, v) => [
+// n: 1인분 실제 양(열량 kcal·단백질 g·나트륨 mg). 있으면 % 옆에 숫자로도 보여 준다
+function bars(p, n = null) {
+  const row = (label, v, amount) => [
     el("span", {}, label),
     el("span", { class: "bar" }, el("span", { style: `width:${Math.max(4, Math.min(100, v ?? 0))}%` })),
-    el("b", {}, v == null ? "-" : `${v}%`),
+    el("span", { class: "bar-num" }, el("b", {}, v == null ? "-" : `${v}%`), amount ? el("small", {}, amount) : null),
   ];
   return el("div", { class: "bars", role: "img", "aria-label": `한 끼 기준 열량 ${p.kcal ?? "정보 없음"}%, 단백질 ${p.protein ?? "정보 없음"}%, 나트륨 ${p.sodium ?? "정보 없음"}%`.replace(/정보 없음%/g, "정보 없음") },
-    ...row("열량", p.kcal), ...row("단백질", p.protein), ...row("나트륨", p.sodium));
+    ...row("열량", p.kcal, n?.kcal != null ? `${Math.round(n.kcal)}kcal` : null),
+    ...row("단백질", p.protein, n?.protein_g != null ? `${Math.round(n.protein_g * 10) / 10}g` : null),
+    ...row("나트륨", p.sodium, n?.sodium_mg != null ? `${Math.round(n.sodium_mg)}mg` : null));
 }
 // 재료 칩: 그림 + 이름 + 1인분 양을 바로 보여 준다 (누르지 않아도 보이게)
 function miniIngs(names, amounts = {}, need = false) {
@@ -440,15 +443,15 @@ function renderPick() {
         el("div", { class: "art" }, img(dishIcon(it.name, it.category, it.method), it.name))),
       el("div", { class: "rec-body" },
         el("div", { class: "rec-head" }, el("h2", { class: "rec-name" }, it.name), el("p", { class: "rec-line" }, it.line)),
+        el("div", { class: "stats", "aria-label": "한 끼 기준 영양" },
+          it.nutrition?.kcal != null ? el("span", { class: "stat" }, `🔥 ${Math.round(it.nutrition.kcal)}kcal`) : null,
+          mp.protein != null ? el("span", { class: "stat" }, `단백질 한 끼 ${mp.protein}%`) : null,
+          mp.sodium != null ? el("span", { class: "stat" + (salty ? " warn" : "") }, `나트륨 한 끼 ${mp.sodium}%`) : null),
         it.matched.length
           ? el("div", { class: "ing-row" }, el("span", {}, "집에 있어요"), miniIngs(it.matched, it.amounts))
           : el("div", { class: "ing-row" }, el("span", {}, "주재료"), miniIngs(it.mainIngredients, it.amounts)),
         it.matched.length && it.missing.length ? el("div", { class: "ing-row" }, el("span", {}, "장 볼 재료"), miniIngs(it.missing, it.amounts, true)) : null,
         it.seasonings?.length ? el("p", { class: "season-line" }, el("b", {}, "양념·물 "), it.seasonings.join(", ")) : null,
-        el("div", { class: "stats", "aria-label": "한 끼 기준 영양" },
-          it.nutrition?.kcal != null ? el("span", { class: "stat" }, `🔥 ${Math.round(it.nutrition.kcal)}kcal`) : null,
-          mp.protein != null ? el("span", { class: "stat" }, `단백질 한 끼 ${mp.protein}%`) : null,
-          mp.sodium != null ? el("span", { class: "stat" + (salty ? " warn" : "") }, `나트륨 한 끼 ${mp.sodium}%`) : null),
         el("button", { class: "btn primary", onclick: () => convert({ recipeId: it.id, name: it.name, icon: dishIcon(it.name, it.category, it.method) }) }, "이걸로 할래요")));
   });
   if (state.mode === "food") {
@@ -525,7 +528,7 @@ function renderPrep() {
   $("#prep-cautions").replaceChildren(...r.cautions.map((c) => el("li", {}, c)));
   const meal = pickItem?.mealPercent || r.mealPercent;
   $("#prep-nutri-wrap").hidden = !meal;
-  if (meal) $("#prep-nutri").replaceChildren(bars(meal));
+  if (meal) $("#prep-nutri").replaceChildren(bars(meal, pickItem?.nutrition || r.nutrition || r.source?.nutrition));
   $("#prep-start").textContent = `요리 시작하기 (${r.steps.length}단계)`;
   $("#prep-source").textContent = r.source
     ? `식품의약품안전처 레시피 ‘${r.source.name}’를 농촌진흥청 안내서 기준으로 바꿨어요.`
