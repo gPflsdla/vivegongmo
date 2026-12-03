@@ -474,9 +474,9 @@ h2 small { font-weight: 500; color: var(--sub); font-size: 15px; margin-left: 6p
 .music-actions .ico { width: 20px; height: 20px; flex: none; }
 .top-right .pill, .top-right .hand { white-space: nowrap; }
 .top .logo-link { min-width: 0; flex: 0 1 auto; }
-.top .logo { max-width: 100%; height: auto; }
+.top .logo { max-width: 100%; }
 @media (max-width: 360px) {
-  .top .logo { width: 124px; }
+  .top .logo { height: 33px; }
   .top-right .hand { font-size: 18px; }
   .top-right { gap: 6px; }
   .music-btn { width: 42px; height: 42px; }
