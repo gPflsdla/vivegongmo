@@ -1,5 +1,5 @@
 // 몸 상태별 양 조절(worker/src/health.js) 시험. 실행: npm test
-import { healthPlan, applyPlan, capForHealth, parseGrams, servingsOf, enforceServing } from "../worker/src/health.js";
+import { healthPlan, applyPlan, capForHealth, sodiumCut, parseGrams, servingsOf, enforceServing } from "../worker/src/health.js";
 import { repairRecipe } from "../worker/src/repair.js";
 import { findRecipe } from "../worker/src/recommend.js";
 import { toMl, household } from "../worker/src/measure.js";
@@ -143,6 +143,11 @@ t("'올리고 덮어요'에 붙은 10분·중불은 지움 (다음 단계에 10�
 t("'10분 동안 쪄요'는 그대로", salmon.steps[1].minutes === 10 && salmon.steps[1].heat === "중불");
 t("'부쳐요'는 시간이 글에 없어도 타이머 유지", salmon.steps[2].minutes === 3);
 t("글에 '1분'이면 시간 칸도 1분", salmon.steps[3].minutes === 1);
+
+// 21차: 간을 줄인 만큼 나트륨 (된장 1g ≈ 43mg)
+const dplan = healthPlan(findRecipe("37"), { conditions: ["hypertension"] }, []);
+t("된장국 고혈압: 된장 5g→2.5g → 나트륨 약 108mg 줄어듦", sodiumCut(dplan, dplan.map((p) => ({ name: p.name }))) === 108);
+t("당뇨만이면 나트륨은 안 줄어듦", sodiumCut(healthPlan(findRecipe("37"), { conditions: ["diabetes"] }, []), [{ name: "된장" }]) === 0);
 
 console.log(bad ? `${bad}개 실패` : "모두 통과");
 process.exit(bad ? 1 : 0);

@@ -563,9 +563,10 @@ function renderPrep() {
   // 고혈압으로 짠 양념을 줄였으면 나트륨도 줄인 만큼 낮춰 보여 준다 (원래 숫자 그대로면 '줄였어요'와 앞뒤가 안 맞음)
   const cut = Number(r.sodiumCut) || 0;
   $("#prep-nutri-note").hidden = true;
-  if (meal && nut?.sodium_mg && cut > 0 && meal.sodium != null) {
+  // 원래 나트륨 숫자가 지나치게 작은 레시피(식약처 자료 103개, 예: 소금 든 빵이 1.83mg)는 줄인 양이 원래보다 커지므로 손대지 않는다
+  if (meal && nut?.sodium_mg && cut > 0 && meal.sodium != null && cut <= nut.sodium_mg * 0.6) {
     const before = nut.sodium_mg;
-    const after = Math.max(before * 0.2, before - cut); // 계산이 대략값이라 원래의 20% 아래로는 내리지 않음
+    const after = before - cut;
     meal = { ...meal, sodium: Math.round((meal.sodium * after) / before) };
     nut = { ...nut, sodium_mg: after };
     $("#prep-nutri-note").textContent = `간을 줄여서 나트륨이 약 ${Math.round(before - after)}mg 줄었어요.`;
