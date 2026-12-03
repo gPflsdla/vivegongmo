@@ -174,5 +174,11 @@ t("고혈압 어묵 → 끓는 물에 데쳐 짠맛 빼기", ob.ingredients[0].p
 const meta = { title: "계란말이 무스", summary: "", cautions: ["곱게 갈아요.", "설명과 주의할 때는 혀로 으깨 먹어요 단계 표현만 써요."], ingredients: [], steps: [] };
 repairRecipe(meta, null);
 t("지시문을 옮겨 적은 주의 문구는 뺌", meta.cautions.length === 1);
+// 25차(2): 끓는 냄비에 마른 전분 → 물에 풀어, 만두·면 단위, 당뇨 케첩
+const ko = { title: "x", summary: "", cautions: [], ingredients: [], steps: [{ text: "전분가루 1/2밥숟가락을 넣고 약불에서 1분 볶아 걸쭉하게 만들어요.", heat: "약불", uses: [] }] };
+repairRecipe(ko, null);
+t("끓는 데 마른 전분 → '찬물에 풀어 넣고'", ko.steps[0].text.includes("찬물에 풀어 넣고"));
+t("만두 60g → 2개, 냉면 면 50g → 1/2줌", household("만두", "60g").startsWith("2개") && household("냉면 면", "50g").startsWith("1/2줌"));
+t("당뇨: 케첩도 반으로", capForHealth({ ingredients: [{ name: "케첩", amount: "1밥숟가락" }], steps: [] }, { conditions: ["diabetes"] }, []).some((h) => h.name === "케첩"));
 console.log(bad ? `${bad}개 실패` : "모두 통과");
 process.exit(bad ? 1 : 0);

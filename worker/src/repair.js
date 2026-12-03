@@ -57,6 +57,12 @@ export function repairRecipe(recipe, original) {
   const direct = (t) => t.replace(/씹을 수 있어요/g, "씹어 먹어요").replace(/으깰 수 있어요/g, "으깨 먹어요").replace(/삼킬 수 있어요/g, "삼켜 먹어요");
   recipe.summary = direct(recipe.summary || "");
   recipe.cautions = (recipe.cautions || []).map((c) => direct(fix(c).replace(/(어|아|여|해|워|와|춰|져|쳐|켜|혀|겨)서\.$/, "$1요.")));
+  // 끓는 냄비에 마른 전분을 바로 넣으면 덩어리진다 → 물에 풀어 넣게 (코다리조림: '전분가루를 넣고 약불에서 1분 볶아')
+  for (const st of recipe.steps) {
+    const hot = st.heat || /끓|볶|졸|약불|중불|센불/.test(st.text);
+    if (!hot || /풀어|개어|녹여|녹인|섞어 둔|전분물|녹말물/.test(st.text)) continue;
+    st.text = st.text.replace(/(전분가루|감자전분|옥수수전분|전분|녹말가루|녹말)((?:\s*[\d/]+(?:\s*[과와]\s*[\d/]+)?\s*(?:밥숟가락|찻숟가락))?)(을|를)\s*(넣고|넣어|넣은 뒤)/, "$1$2$3 같은 양의 찬물에 풀어 $4");
+  }
   recipe.cautions = (recipe.cautions || []).map(fix);
   // AI가 우리 지시문을 그대로 옮겨 적은 줄은 뺀다 (계란말이 무스: '설명과 주의할 때는 … 단계 표현만 써요')
   recipe.cautions = recipe.cautions.filter((c) => !/표현만\s*써|단계 표현|설명과 주의|uses|JSON|지시|규칙대로/.test(c));

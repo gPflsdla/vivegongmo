@@ -443,6 +443,18 @@ export function cleanRecipe(r) {
   if ([...steps.map((x) => x.text), ...cautions, str(r.summary)].some((t) => /오타|맞춤법/.test(t))) {
     throw new FormatError("문장 끝 말투가 어색해요.");
   }
+  // "돼지고기 0.5cm 크기로 다지기"처럼 이름 뒤에 손질법이 붙었으면 앞 재료 이름만 남기고 뒤는 손질 칸으로 옮긴다
+  // (다시 받아도 또 그래서 동그랑땡 변환이 통째로 실패함)
+  for (const i of ingredients) {
+    if (!looksLikePrep(i.name)) continue;
+    const words = i.name.split(/\s+/);
+    const k = words.findIndex((w) => /\d|크기로|길이로|두께로|얇게|잘게|곱게|굵게|(썰기|다지기|갈기|삶기|볶기|데치기|넣기|준비하기|썬다|다진다|간다|삶는다)$/.test(w));
+    if (k > 0) {
+      const rest = words.slice(k).join(" ");
+      i.name = words.slice(0, k).join(" ");
+      i.prep = [rest, i.prep].filter(Boolean).join(". ");
+    }
+  }
   if (ingredients.some((i) => looksLikePrep(i.name))) {
     throw new FormatError("재료 이름 칸에 손질법이 들어갔어요.");
   }
