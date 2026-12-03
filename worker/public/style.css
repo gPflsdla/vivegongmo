@@ -469,9 +469,14 @@ h2 small { font-weight: 500; color: var(--sub); font-size: 15px; margin-left: 6p
 .pbtn.vol[data-vol="0"] .w1, .pbtn.vol[data-vol="0"] .w2 { display: none; }
 .pbtn.vol[data-vol="0"] .mute { display: inline; }
 .pbtn.vol[data-vol="1"] .w2 { opacity: 0.2; }
-@media (max-width: 400px) { .top .logo { height: 34px; } }
+/* 머리줄(로고 · 플레이어 · 내 정보)이 한 줄에 들어가도록: 420px 이하는 스피커 옆 글자를 숨기고 로고를 조금 작게 */
+@media (max-width: 420px) {
+  .top .logo { height: 32px; }
+  .pbtn.vol { width: 44px; }
+  .pbtn.vol small { display: none; } /* 글자 대신 스피커 물결 수로 크기 표시 (끔은 ×) */
+}
 @media (max-width: 360px) {
-  .top .logo { height: 25px; }
+  .top .logo { height: 24px; }
   .pbtn, .pbtn.vol { width: 44px; height: 44px; } /* 좁아도 누르기 쉬운 크기(44px)는 지킴 */
   .top-right { gap: 5px; }
   .pbtn.vol small { display: none; } /* 좁으면 글자 대신 스피커 물결 수로 크기 표시 */

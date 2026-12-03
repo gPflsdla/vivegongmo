@@ -851,7 +851,7 @@ async function musicSync() {
   const should = music.want && !music.paused && music.holds.size === 0;
   if (should && !music.src) {
     unlockAudio();
-    if (!audio) return;
+    if (!audio) return drawMusic(); // 첫 터치 전: '화면을 누르면 음악이 나와요'
     const buf = await musicLoad();
     if (!buf || music.src || !(music.want && !music.paused && music.holds.size === 0)) return drawMusic();
     music.gain = music.gain || audio.createGain();
