@@ -513,10 +513,10 @@ h1[tabindex="-1"]:focus, h2[tabindex="-1"]:focus, [data-focus]:focus { outline: 
 .birth-age { margin: 0; text-align: center; font-size: calc(19px * var(--fs)); font-weight: 700; color: var(--tint-ink); min-height: 1.4em; }
 
 /* 오늘 몸 상태: 말하기 버튼과 확실히 다른 상자 */
-.today-box { margin-top: 16px; padding: 16px 16px 18px; border-radius: 24px; background: #f4f7fb; border: 2px dashed #b9c9dc; }
+.today-box { margin-top: 12px; padding: 12px 12px 12px; border-radius: 24px; background: #f4f7fb; border: 2px dashed #b9c9dc; }
 .today-box h2 { margin: 0; display: flex; align-items: center; gap: 6px; }
 .today-sub { margin: 4px 0 12px; color: var(--sub); font-size: calc(17px * var(--fs)); }
-.say-title { margin-top: 26px; }
+.say-title { margin-top: 18px; }
 
 /* 음성으로 알아들은 말: 크게, 또렷하게 */
 .quote { font-size: calc(32px * var(--fs)); font-weight: 800; line-height: 1.3; min-height: 42px; color: var(--ink); }
@@ -542,3 +542,7 @@ h1[tabindex="-1"]:focus, h2[tabindex="-1"]:focus, [data-focus]:focus { outline: 
 .fs-btns button[aria-pressed="true"] { background: var(--ink); color: #fff; border-color: var(--ink); }
 .fs-btns button:nth-child(1) { font-size: 16px; } .fs-btns button:nth-child(2) { font-size: 19px; } .fs-btns button:nth-child(3) { font-size: 22px; }
 .fs-ga { font-weight: 900; font-size: 1.2em; margin-right: 4px; }
+/* 오늘 몸 상태는 한 줄 3칸으로 (녹음 버튼이 한 화면에 보이게) */
+.today-box h2 { font-size: calc(19px * var(--fs)); margin-bottom: 10px; }
+.chips.today-chips { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.today-chips .chip { min-height: 56px; padding: 4px 6px; font-size: calc(17px * var(--fs)); line-height: 1.2; word-break: keep-all; border-radius: 16px; }

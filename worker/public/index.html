@@ -51,7 +51,7 @@
           <li>한 단계씩 크게 보여 주고 읽어 드려요</li>
         </ul>
         <button class="btn primary big" id="intro-start">시작하기</button>
-        <button class="btn outline" id="intro-fs" type="button"><span aria-hidden="true" class="fs-ga">가</span> <span id="intro-fs-text">글자 크게 보기</span></button>
+        <button class="btn outline" id="intro-fs" type="button"><span id="intro-fs-text">글자 크게 보기</span></button>
         <button class="btn outline" id="intro-reset" hidden>내 정보 처음부터 다시 정하기</button>
         <p class="fine center">농촌진흥청 조리 기준 · 식약처 레시피 1,156개</p>
       </section>
@@ -105,8 +105,8 @@
         <!-- 오늘 몸 상태: 말하기 버튼과 헷갈리지 않게 따로 상자로 -->
         <section class="today-box" aria-labelledby="today-title">
           <h2 id="today-title"><span class="today-ic" aria-hidden="true">🩺</span> 오늘 몸은 어떠세요?</h2>
-          <p class="today-sub">하나 고르면 레시피에 반영돼요</p>
-          <div class="chips" id="today-chips"></div>
+          <div class="chips today-chips" id="today-chips" aria-describedby="today-sub"></div>
+          <p class="sr-only" id="today-sub">하나 고르면 레시피에 반영돼요</p>
         </section>
 
         <h2 class="say-title">무엇을 만들까요?</h2>
