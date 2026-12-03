@@ -81,5 +81,12 @@ t("참기름 1g → '숟가락 끝에 묻힐 만큼' (애매한 말 '조금' 안
 t("마늘 1g → '1/4쪽' (1쪽 아님)", household("마늘", "1g").startsWith("1/4쪽"));
 t("간장 3g은 그대로 1/4밥숟가락", household("간장", "3g").startsWith("1/4밥숟가락 ("));
 
+// 10차: 젖은 양념·물은 '꼬집'이 아니게, 나눠 쓴 물의 합에 재료 칸 맞추기
+t("다진 마늘 2g → 꼬집 아님", !household("다진 마늘", "2g").includes("꼬집"));
+t("물 2mL → 꼬집 아님", !household("물", "2mL").includes("꼬집"));
+const water = { title: "x", ingredients: [{ name: "물", amount: "1종이컵 (180mL)", prep: "" }], steps: [{ text: "물 1종이컵을 끓여요.", uses: ["물"] }, { text: "물 1/2종이컵을 붓고 갈아요.", uses: ["물"] }] };
+repairRecipe(water, null);
+t("물 1종이컵 + 1/2종이컵 → 재료 칸 1과 1/2종이컵", water.ingredients[0].amount.startsWith("1과 1/2종이컵"));
+
 console.log(bad ? `${bad}개 실패` : "모두 통과");
 process.exit(bad ? 1 : 0);

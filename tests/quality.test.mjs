@@ -51,5 +51,10 @@ t("콩나물은 액체가 아님", !household("콩나물", "30g").includes("숟�
 t("다진 돼지고기 30g → 2밥숟가락", household("다진 돼지고기", "30g").startsWith("2밥숟가락"));
 t("'종이컵 1/4컵' → '1/4종이컵'", normalizeUnits("물 종이컵 1/4컵") === "물 1/4종이컵");
 t("'밥숟가락 크게 3숟가락' → '3밥숟가락'", normalizeUnits("밥숟가락 크게 3숟가락") === "3밥숟가락");
+// 10차: 물 2밥숟가락에 데치기, 물이 적은 죽
+const blanch = { title: "x", summary: "", ingredients: [{ name: "두부", amount: "1/4모 (40g)" }, { name: "물", amount: "2밥숟가락 (30mL)" }], steps: [{ text: "냄비에 물 2밥숟가락을 붓고 두부를 넣어 중불에서 2분 동안 데쳐요.", action: "데치기", heat: "중불", minutes: 2, uses: ["두부", "물"] }] };
+t("물 2밥숟가락에 '데쳐요' → 지적", checkRecipe(blanch, null).some((x) => x.includes("데치거나 삶으라고")));
+const juk = { title: "홍합죽", summary: "", ingredients: [{ name: "쌀", amount: "2/3종이컵 (100g)" }, { name: "물", amount: "2종이컵 (360mL)" }], steps: [{ text: "쌀과 물 2종이컵을 중불에서 15분 동안 끓여요.", action: "끓이기", heat: "중불", minutes: 15, uses: ["쌀", "물"] }] };
+t("죽인데 쌀 100g에 물 360mL → 지적", checkRecipe(juk, null).some((x) => x.includes("죽인데")));
 console.log(bad ? `${bad}개 실패` : "모두 통과");
 if (bad) process.exit(1);

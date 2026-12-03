@@ -129,5 +129,17 @@ export function repairRecipe(recipe, original) {
     const named = recipe.ingredients.filter((ing) => appearsIn(s.text, ing.name)).map((i) => i.name);
     s.uses = named.length ? named : (s.uses || []).filter((u) => recipe.ingredients.some((i) => i.name === u));
   }
+  // 7) 물·육수를 여러 단계에 나눠 쓰는데 합이 재료 칸보다 많으면, 재료 칸을 합에 맞춘다
+  //    (재료 칸 '물 1종이컵'인데 글에는 1종이컵 + 1/2종이컵 → 장 볼 때·준비할 때 모자람)
+  for (const i of recipe.ingredients) {
+    const n = i.name.replace(/\s/g, "");
+    if (!/^(물|육수|다시마물|멸치육수|닭육수|채수|우유|두유)$/.test(n)) continue;
+    const total = toMl(i.amount);
+    if (!total) continue;
+    let sum = 0, parts = 0;
+    const re = new RegExp(`${n}\\s*((?:\\d+(?:\\s*[과와]\\s*)?)?\\d*\\/?\\d+\\s*(?:종이컵|밥숟가락))`, "g");
+    for (const st of recipe.steps) for (const m of st.text.matchAll(re)) { const v = toMl(m[1]); if (v) { sum += v; parts++; } }
+    if (parts >= 2 && sum > total * 1.15) i.amount = household(i.name, `${Math.round(sum)}mL`);
+  }
   return recipe;
 }

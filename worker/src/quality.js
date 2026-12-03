@@ -143,6 +143,21 @@ export function checkRecipe(recipe, original = null) {
     }
   }
 
+  // 데치기·삶기를 물 2밥숟가락처럼 아주 적은 물로 하라고 하면 따라 할 수 없다 (달래두부김치무침: '물 2밥숟가락에 두부를 데쳐요')
+  recipe.steps.forEach((s, k) => {
+    if (!/데치|데쳐|삶/.test(s.text)) return;
+    const m = s.text.match(/(?:물|육수)\s*((?:\d+(?:\s*[과와]\s*)?)?\d*\/?\d+\s*(?:종이컵|밥숟가락|찻숟가락))/);
+    const ml = m ? toMl(m[1]) : null;
+    if (ml && ml < 90) add(`${k + 1}단계에서 물 ${m[1]}로 데치거나 삶으라고 했어. 그 양으로는 잠기지 않아. 데칠 물은 '재료가 잠길 만큼(2종이컵 정도)'으로 쓰고, 재료 칸의 물은 소스용 양과 따로 적어.`);
+  });
+
+  // 죽은 쌀보다 물이 훨씬 많아야 퍼진다 (쌀 100g에 물 2종이컵이면 죽이 아니라 된밥)
+  if (/죽$/.test(String(recipe.title || "").trim())) {
+    const rice = ings.filter((i) => /^(불린)?(쌀|찹쌀|멥쌀|백미|현미)$/.test(norm(i.name))).reduce((a, i) => a + (Number((String(i.amount).match(/\(([\d.]+)g\)/) || [])[1]) || 0), 0);
+    const water = ings.filter((i) => /^(물|육수|다시마물|멸치육수|닭육수|채수)$/.test(norm(i.name))).reduce((a, i) => a + (toMl(i.amount) || 0), 0);
+    if (rice && water && water < rice * 4) add(`죽인데 쌀 ${rice}g에 물(육수)이 약 ${Math.round(water)}mL뿐이야. 이러면 죽이 안 되고 된밥처럼 돼. 쌀 무게의 6배쯤(쌀 100g이면 물 3과 1/3종이컵, 600mL) 물을 잡고 과정 글의 물 양도 맞춰.`);
+  }
+
   // 재료가 과정 어디에도 안 쓰임
   for (const i of ings) {
     const used = recipe.steps.some((s) => s.uses.some((u) => same(u, i.name)) || textHas(s.text, i.name));
