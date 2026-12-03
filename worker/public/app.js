@@ -608,7 +608,7 @@ function renderPrep() {
   if (!state.fromMy && state.today === "indigestion") {
     // 실제로 줄인 매운 양념이 있을 때만 '줄였어요' (조리법은 변환할 때 튀기기·볶기를 피하도록 검사함)
     const spicy = fit.filter((h) => h.why.includes("속 편하게")).map((h) => h.name);
-    lines.push(["소화", spicy.length ? `${spicy.slice(0, 2).join("·")} 줄이고, 튀기지 않았어요` : "튀기거나 맵게 하지 않았어요"]);
+    lines.push(["소화", spicy.length ? `${spicy.slice(0, 2).join("·")} 줄이고, 튀기지 않았어요` : "튀기지 않고, 매운 양념은 조금만 넣었어요"]);
   }
   if (!state.fromMy && state.today === "sleep") lines.push(["잠", "카페인 재료를 뺐어요"]);
   $("#prep-ai").replaceChildren(

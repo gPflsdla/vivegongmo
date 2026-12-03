@@ -204,7 +204,8 @@ export function capForHealth(recipe, profile = {}, today = []) {
     const old = shortAmount(ing.amount);
     ing.amount = household(ing.name, `${capG}g`);
     swapInSteps(recipe, ing.name, old, shortAmount(ing.amount));
-    shown.push({ name: ing.name, from: sameUnit(old, shortAmount(ing.amount)), to: shortAmount(ing.amount), why });
+    // 반올림해서 같은 양이 되면 줄였다고 하지 않는다 (고추장 1/2 → 1/2밥숟가락)
+    if (sameUnit(old, shortAmount(ing.amount)) !== shortAmount(ing.amount)) shown.push({ name: ing.name, from: sameUnit(old, shortAmount(ing.amount)), to: shortAmount(ing.amount), why });
   }
   return shown;
 }

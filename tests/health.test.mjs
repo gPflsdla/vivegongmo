@@ -186,5 +186,6 @@ repairRecipe(sal, null);
 t("제목 끝 단계 설명 떼기", sal.title === "닭가슴살샐러드");
 t("데치는 소금물 + 드레싱 소금 1/3밥숟가락 → 3g까지", /\(3g\)/.test(sal.ingredients[0].amount));
 t("'밥주자로' → '주걱으로'", (() => { const r = { title: "x", summary: "", cautions: [], ingredients: [], steps: [{ text: "밥주자로 섞어요.", uses: [] }] }; repairRecipe(r, null); return r.steps[0].text === "주걱으로 섞어요."; })());
+t("반올림해서 같은 양이면 '줄였어요'에 안 넣음", !capForHealth({ ingredients: [{ name: "고추장", amount: "1/2밥숟가락 (9g)" }], steps: [] }, { conditions: [] }, ["indigestion"]).some((h) => h.from === h.to));
 console.log(bad ? `${bad}개 실패` : "모두 통과");
 process.exit(bad ? 1 : 0);
