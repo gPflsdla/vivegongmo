@@ -495,4 +495,4 @@ h2 small { font-weight: 500; color: var(--sub); font-size: 15px; margin-left: 6p
 @media (prefers-reduced-motion: reduce) { .bg-timer.done { animation: none; } }
 
 /* 화면 제목으로 옮긴 초점: 마우스·손가락으로 쓸 땐 테두리를 안 보임 */
-h1[tabindex="-1"]:focus:not(:focus-visible), h2[tabindex="-1"]:focus:not(:focus-visible) { outline: none; }
+h1[tabindex="-1"]:focus:not(:focus-visible), h2[tabindex="-1"]:focus:not(:focus-visible), [data-focus]:focus:not(:focus-visible) { outline: none; }

@@ -1056,7 +1056,7 @@ function placePlayer(name) {
 window.addEventListener("screen", (e) => placePlayer(e.detail));
 // 화면이 바뀌면 그 화면 제목으로 초점을 옮긴다: 화면 읽기 프로그램이 새 화면을 읽어 주고, 키보드는 그 자리부터 이어진다
 function focusTitle(scope) {
-  const h = scope?.querySelector("h1, h2");
+  const h = scope?.querySelector("h1, h2, [data-focus]"); // 요리 화면은 제목 대신 단계 글
   if (!h) return;
   h.tabIndex = -1;
   requestAnimationFrame(() => h.focus({ preventScroll: true }));
