@@ -176,10 +176,12 @@ export function checkRecipe(recipe, original = null) {
   }
 
   // 전분·밀가루로 걸쭉하게 하려면 끓여야 한다 (섞기만 하면 묽은 채로)
-  const thickIdx = recipe.steps.findIndex((s) => /걸쭉/.test(s.text) && /전분|녹말|밀가루|찹쌀가루/.test(s.text));
-  if (thickIdx >= 0) {
-    const heated = recipe.steps.slice(thickIdx).some((s) => HEAT_ACTIONS.has(s.action) || /끓|졸|데워|익혀|가열|전자레인지|센불|중불|약불/.test(s.text) || s.heat);
-    if (!heated) add(`${thickIdx + 1}단계에서 전분(밀가루)을 섞기만 해서 걸쭉하게 한다고 했어. 전분은 끓여야 걸쭉해져. 냄비에 넣고 약불에서 1~2분 저어 가며 끓이는 단계로 고쳐.`);
+  // (불고기 무스: '전분과 응고제를 넣고 30초 더 갈아요' 뒤로 불이 없음 → '걸쭉'이라는 말이 없어도 잡는다)
+  const starchIdx = recipe.steps.map((s) => /전분|녹말|밀가루|찹쌀가루/.test(s.text)).lastIndexOf(true);
+  if (starchIdx >= 0) {
+    // '졸인 소스', '끓인 육수'처럼 이미 해 둔 것을 가리키는 말은 불로 보지 않는다 (지금 불에 올리는 말만)
+    const heated = recipe.steps.slice(starchIdx).some((s) => (s.heat && s.action !== "갈기") || /끓여|끓이며|끓이고|졸여|졸이며|데워|익혀요|익히며|삶아|쪄요|쪄서|볶아|구워요|구워서|부쳐|튀겨|오븐|에어프라이어|가열|전자레인지|센불|중불|약불/.test(s.text));
+    if (!heated) add(`${starchIdx + 1}단계에서 넣은 전분(밀가루)을 끓이지 않아. 전분은 날로 먹으면 안 되고 끓여야 걸쭉해져. 냄비에 넣고 약불에서 1~2분 저어 가며 끓이는 단계로 고치거나, 차갑게 쓰는 시판 점도증진제로 바꿔.`);
   }
 
   // 재료가 과정 어디에도 안 쓰임

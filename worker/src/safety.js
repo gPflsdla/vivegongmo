@@ -90,6 +90,50 @@ export function checkStage(recipe, stageNo) {
     if (cooked) add("1단계 과일은 찌거나 삶지 말고 생으로 1mm 두께로 얇게 썰어 줘.", "1단계에서는 과일을 익히지 말고 생으로 얇게 썰어 드세요.");
   }
 
+  // ---- 먹어도 안전한지 (단계와 상관없이) ----
+  // 지금 불에 올리는 말만 ('졸인 소스', '구운 삼치'처럼 이미 해 둔 것은 아님)
+  const HEAT = /끓여|끓이며|끓이고|삶아|쪄요|쪄서|찌고|볶아|구워요|구워서|익혀요|익히며|데쳐|졸여|전자레인지|부쳐|튀겨|데워|가열|센불|중불|약불/;
+  const ingText = recipe.ingredients.map((i) => `${i.name} ${i.prep || ""}`).join(" ");
+  // 날달걀: 어르신은 식중독에 약하다. 달걀이 처음 나온 뒤로 불이 한 번도 없거나, 노른자를 소스에 날로 섞으면
+  const EGG = /달걀|계란|노른자|흰자|메추리알/;
+  const cookedEgg = /삶은|익힌|구운|완숙|지단|찐\s?달걀|맛달걀/.test(ingText) || /(달걀|계란)[을를]?\s*(삶|익혀|부쳐|쪄)|삶은\s?(달걀|계란)|지단/.test(allSteps);
+  const firstEgg = recipe.steps.findIndex((t) => EGG.test(t));
+  if (firstEgg >= 0 && !cookedEgg) {
+    const neverHeated = !recipe.steps.slice(firstEgg).some((t) => HEAT.test(t));
+    // 노른자를 소스·드레싱에 날로 섞는 경우 (반죽에 넣고 끓이는 건 괜찮음)
+    const yolkSauce = recipe.steps.findIndex((t) => /노른자|날달걀|생달걀/.test(t) && !HEAT.test(t) && /소스|드레싱|페이스트|마요|레몬|식초|오일|올리브/.test(t) && !/반죽/.test(t));
+    const sauceHeated = yolkSauce >= 0 && recipe.steps.slice(yolkSauce + 1).some((t) => HEAT.test(t) && /소스|드레싱|노른자|섞은 것|냄비/.test(t));
+    if (neverHeated || (yolkSauce >= 0 && !sauceHeated)) {
+      add("달걀(노른자)을 익히지 않고 그대로 먹게 돼. 어르신은 식중독에 약하니 달걀은 완전히 익히거나, 소스라면 노른자를 빼고 만들어 줘.",
+        "달걀은 날로 드시지 말고 완전히 익혀서 드세요. 노른자를 날로 넣는 소스는 빼는 게 안전해요.");
+    }
+  }
+  // 뼈: 갈비·닭볶음탕·삼계탕처럼 뼈 있는 고기는 다지거나 갈기 전에 뼈를 발라내야 한다 (떡갈비·갈비살·순살은 괜찮음)
+  const boneSrc = `${recipe.title || ""} ${recipe.ingredients.map((i) => i.name).join(" ")}`;
+  if (/갈비(?!살)|닭볶음탕|닭도리탕|백숙|삼계탕|감자탕|등뼈|닭다리(?!살)|닭봉|닭날개|생닭|토막\s?닭/.test(boneSrc) && !/떡갈비/.test(boneSrc)
+    && !/뼈를|뼈는|뼈와|뼈째|뼈에서|뼈가|발라|살만|순살|갈비살|가슴살|안심/.test(`${ingText} ${allSteps}`)) {
+    add("뼈 있는 고기인데 뼈를 발라낸다는 말이 없어. 익힌 뒤(다지거나 갈기 전에) 뼈를 꼼꼼히 발라내는 과정을 넣어 줘.",
+      "고기의 뼈를 꼼꼼히 발라내고 드세요. 작은 뼛조각도 목에 걸릴 수 있어요.");
+  }
+  // 3단계: 곱게 간 뒤에 올리는 고명(생강채·대파채·통깨)은 그대로 씹어야 한다
+  if (stageNo === 3) {
+    // 가는 단계 ('갈아놓은 삼치를 담고'처럼 간 것을 가리키는 말은 빼고)
+    const g = recipe.steps.map((t) => /갈아요|갈아서|갈아 줘|갈아 주|갈고|믹서|블렌더/.test(t.replace(/갈아\s?(놓은|둔|낸)/g, ""))).lastIndexOf(true);
+    if (g >= 0) {
+      const later = recipe.steps.slice(g + 1).filter((t) => /올려|뿌려|얹어|곁들|토핑|고명/.test(t)).join(" ");
+      const top = recipe.ingredients.filter((i) => later.includes(i.name.replace(/\s/g, "").slice(0, 2))
+        && !recipe.steps[g].includes(i.name.slice(0, 2))
+        && !/물|육수|소스|기름|가루|즙|액|청|시럽|간장|식초|소금|설탕|꿀|응고제|점도|전분|녹말|우유|두유|요거트|크림|된장|고추장|쌈장|잼|버터|마요/.test(i.name)
+        // 0.1cm로 곱게 다진 고명은 혀로 으깰 수 있다
+        && !recipe.steps.some((t) => t.includes(i.name.slice(0, 2)) && /0\.1\s?cm|곱게 다져|곱게 다지/.test(t)));
+      if (top.length) {
+        const names = top.map((i) => i.name).join(", ");
+        add(`곱게 간 뒤에 '${names}'을(를) 그대로 올려. 혀로 으깨는 단계에선 씹어야 하는 고명이야. 빼거나 함께 갈아 줘.`,
+          `${top.length > 1 ? `${names} 같은 고명은` : eun(names)} 올리지 말고 빼거나 함께 곱게 갈아서 드세요.`);
+      }
+    }
+  }
+
   // 오징어 몸통에 속을 채워 통째로 찌는 것(오징어순대)은 2·3단계에서 몸통이 그대로 남는다
   if (stageNo >= 2 && /오징어|한치/.test(allSteps) && /몸통/.test(allSteps) && !/몸통[^.]*(다져|다지|갈아|곱게)|(다져|다지|갈아)[^.]*몸통/.test(allSteps)) {
     add("오징어 몸통이 통째로 남아. 잇몸·혀로는 끊을 수 없으니 익힌 뒤 몸통까지 0.5cm로 잘게 다져 줘.",

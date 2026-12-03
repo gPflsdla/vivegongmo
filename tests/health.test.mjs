@@ -62,8 +62,9 @@ const u = { title: "x", ingredients: [{ name: "소고기", amount: "손바닥 �
 repairRecipe(u, null);
 t("글에 '전분'이면 재료 칸 이름 '녹말가루'로", u.steps[0].text.startsWith("녹말가루와"));
 t("글에 나온 재료만 쓰는 재료로 (복사된 '소고기' 빠짐)", u.steps[0].uses.join() === "녹말가루");
-t("글에 재료 이름이 없으면 AI 목록 그대로", u.steps[2].uses.join() === "소고기");
-t("기름 60g → 1밥숟가락(15g), 과정 글도", /15g/.test(u.ingredients[2].amount) && u.steps[1].text.includes("식용유 1밥숟가락"));
+t("글에 재료 이름이 없으면 AI 목록 그대로", u.steps.find((x) => x.text.startsWith("익힌 재료")).uses.join() === "소고기");
+t("기름 60g → 1밥숟가락(15g), 과정 글도", /15g/.test(u.ingredients[2].amount) && u.steps.some((x) => x.text.includes("식용유 1밥숟가락")));
+t("전분물만 만들고 끝나면 끓이는 단계가 들어감", u.steps.some((x) => x.action === "끓이기" && x.heat === "약불"));
 
 // 1인분 양념 상한, 소수 → 분수
 const cap = { title: "x", ingredients: [{ name: "올리고당", amount: "20밥숟가락", prep: "" }, { name: "올리브유", amount: "2밥숟가락", prep: "" }, { name: "참기름", amount: "1밥숟가락", prep: "" }, { name: "다진 마늘", amount: "1.5밥숟가락", prep: "" }], steps: [{ text: "올리고당 20밥숟가락을 넣어요.", uses: [] }] };
@@ -121,6 +122,15 @@ repairRecipe(mixed, null);
 t("'3 1/2종이컵' → '3과 1/2종이컵'", mixed.steps[0].text.includes("3과 1/2종이컵"));
 t("'약과 주사위 크기를' → '약과를'", mixed.steps[2].text.startsWith("약과를"));
 t("주의 문구 '만들어서.' → '만들어요.'", mixed.cautions[0].endsWith("만들어요."));
+
+// 20차: 날전분 → 끓이는 단계 넣기, 동작 이름 제목, '5장 의'
+const rawStarch = { title: "부드러운 불고기 무스", cautions: [], ingredients: [{ name: "소고기", amount: "100g" }, { name: "전분", amount: "1밥숟가락" }], steps: [{ text: "소고기를 중불에서 5분 볶아요.", action: "볶기", heat: "중불", minutes: 5, uses: ["소고기"] }, { text: "전분을 넣고 믹서로 30초 더 갈아요.", action: "갈기", uses: ["전분"] }, { text: "그릇에 담아 5분 두어 굳혀요.", action: "굳히기", uses: [] }] };
+repairRecipe(rawStarch, null);
+t("전분 넣고 갈기만 → 바로 뒤에 '약불에서 2분 끓이기' 단계", rawStarch.steps.length === 4 && rawStarch.steps[2].action === "끓이기" && rawStarch.steps[2].heat === "약불");
+const titled = { title: "닭볶음탕 다지기 볶음", cautions: [], ingredients: [], steps: [{ text: "팬에 얇게 썬 5장 의 소고기를 넣어요.", uses: [] }] };
+repairRecipe(titled, null);
+t("'닭볶음탕 다지기 볶음' → '부드러운 닭볶음탕'", titled.title === "부드러운 닭볶음탕");
+t("'5장 의' → '5장의'", titled.steps[0].text.includes("5장의"));
 
 console.log(bad ? `${bad}개 실패` : "모두 통과");
 process.exit(bad ? 1 : 0);
