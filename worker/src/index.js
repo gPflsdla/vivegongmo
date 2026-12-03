@@ -4,7 +4,7 @@
 // - POST /api/convert   { recipeId 또는 food, stage: 1|2|3, profile, today } → 바뀐 레시피 JSON
 import { STAGES } from "./rules.js";
 // 저장된 결과라도 다시 바꿀 만큼 큰 문제
-const REDO = /묽은 물|면을 물 .*삶아 건지/;
+const REDO = /묽은 물|면을 물 .*삶아 건지|불에 익히는 단계가 없어/;
 import { AGE_KEYS } from "./nutrition.js";
 import { checkStage } from "./safety.js";
 import { checkRecipe, ACTIONS, HEAT_ACTIONS, HEATS } from "./quality.js";

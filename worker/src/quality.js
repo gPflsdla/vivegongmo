@@ -206,6 +206,27 @@ export function checkRecipe(recipe, original = null) {
     }
   }
 
+  // 날로 먹으면 안 되는 재료가 불에 익히는 단계에 한 번도 안 들어감 (동그랑땡: 반죽을 섞고 빈 팬만 달군 뒤 물·전분만 끓임 → 돼지고기·달걀이 날것)
+  const RAW = /고기|돼지|소고기|쇠고기|닭|오리|달걀|계란|생선|새우|오징어|낙지|조개|홍합|굴$|게살|명태|동태|대구|고등어|삼치|갈치|코다리|연어|만두/;
+  const cooked = (s) => (s.heat && !["갈기", "섞기", "담기"].includes(s.action)) || /끓여|끓이|볶아|볶으|구워|구우|쪄|찌|삶아|삶|데쳐|익혀|부쳐|튀겨|졸여|전자레인지|오븐|에어프라이어/.test(s.text);
+  const CARRY = /반죽|섞은|섞어 둔|섞어둔|빚은|만든|건더기|모든 재료|재료를|재료가|속을|소를|냄비째|그대로/;
+  const mentions = (s, n) => s.uses.some((u) => same(u, n)) || textHas(s.text, n);
+  for (const i of ings) {
+    if (!RAW.test(norm(i.name)) || /삶은|익힌|구운|훈제|통조림|캔|햄|맛살|어묵|가루|액젓|젓$|육수|국물|소스/.test(i.name + (i.prep || ""))) continue;
+    const first = recipe.steps.findIndex((s) => mentions(s, i.name));
+    if (first < 0) continue;
+    // 같이 섞인 재료 묶음: 한 재료라도 같이 들어간 뒤 단계(또는 '섞어 둔 속을'처럼 가리키는 단계)의 재료를 더해 간다
+    const group = new Set([i.name]);
+    let ok = false;
+    for (const s of recipe.steps.slice(first)) {
+      const inGroup = [...group].some((n) => mentions(s, n)) || CARRY.test(s.text) || (!s.uses.length && !ings.some((x) => textHas(s.text, x.name)));
+      if (!inGroup) continue;
+      if (cooked(s)) { ok = true; break; }
+      for (const u of s.uses) group.add(u);
+    }
+    if (!ok) add(`'${i.name}'을(를) 불에 익히는 단계가 없어. ${first + 1}단계에서 섞은 뒤 팬·냄비에 넣어 익히는 말이 빠졌어. 날로 먹으면 안 되니 반죽(재료)을 팬에 올려 익히는 단계를 분명히 써.`);
+  }
+
   // 재료가 과정 어디에도 안 쓰임
   for (const i of ings) {
     const used = recipe.steps.some((s) => s.uses.some((u) => same(u, i.name)) || textHas(s.text, i.name));

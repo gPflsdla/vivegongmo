@@ -74,5 +74,10 @@ t("물 3종이컵이면 괜찮음", !checkRecipe({ ...kal, steps: [{ ...kal.step
 const egg = { title: "계란말이 무스", summary: "", ingredients: [{ name: "달걀", amount: "2개" }, { name: "물", amount: "1/2종이컵 (90mL)" }], steps: [{ text: "달걀을 약불에서 익혀요.", action: "볶기", heat: "약불", minutes: 2, uses: ["달걀"] }, { text: "익힌 달걀과 물 1/2종이컵을 믹서에 넣고 곱게 갈아요.", action: "갈기", uses: ["달걀", "물"] }, { text: "그릇에 담아 5분 두어요.", action: "담기", uses: ["달걀"] }] };
 t("물 넣고 갈기만 한 무스 → 지적", checkRecipe(egg, null).some((x) => x.includes("묽은 물")));
 t("간 뒤 전분 넣고 끓이면 괜찮음", !checkRecipe({ ...egg, steps: [...egg.steps.slice(0, 2), { text: "전분을 넣고 약불에서 1분 동안 저어 가며 끓여요.", action: "끓이기", heat: "약불", minutes: 1, uses: ["달걀"] }] }, null).some((x) => x.includes("묽은 물")));
+// 25차(3): 날것이 불에 안 들어감
+const dg = { title: "동그랑땡", summary: "", ingredients: [{ name: "돼지고기", amount: "30g" }, { name: "달걀", amount: "1/2개" }, { name: "식용유", amount: "1밥숟가락" }, { name: "물", amount: "1종이컵" }], steps: [{ text: "그릇에 돼지고기와 달걀을 넣고 섞어요.", action: "섞기", uses: ["돼지고기", "달걀"] }, { text: "팬에 식용유를 두르고 중불에서 5분 달궈요.", action: "볶기", heat: "중불", minutes: 5, uses: ["식용유"] }, { text: "팬에 물 1종이컵을 붓고 2분 끓여요.", action: "끓이기", heat: "중불", minutes: 2, uses: ["물"] }] };
+t("섞은 고기 반죽이 팬에 안 들어감 → 지적", checkRecipe(dg, null).some((x) => x.includes("불에 익히는 단계가 없어")));
+const dg2 = { ...dg, steps: [dg.steps[0], { text: "팬에 식용유를 두르고 반죽을 올려 중불에서 5분 부쳐요.", action: "굽기", heat: "중불", minutes: 5, uses: ["식용유"] }] };
+t("반죽을 팬에 올려 부치면 괜찮음", !checkRecipe(dg2, null).some((x) => x.includes("불에 익히는 단계가 없어")));
 console.log(bad ? `${bad}개 실패` : "모두 통과");
 if (bad) process.exit(1);
