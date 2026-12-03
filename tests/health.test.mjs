@@ -158,5 +158,10 @@ const beans = { title: "콩자반", cautions: [], ingredients: [{ name: "검정�
 repairRecipe(beans, null);
 t("말로 입력한 콩자반 마른 콩 150g → 50g", /50g/.test(beans.ingredients[0].amount));
 
+// 23차: '사방 1cm' 요리 용어 → '1cm 크기로'
+const sb = { title: "x", cautions: [], ingredients: [{ name: "두부", amount: "1/4모", prep: "사방 1cm 크기로 썰어요" }], steps: [{ text: "애호박은 사방 0.5cm로 얇게 썰어요.", uses: [] }] };
+repairRecipe(sb, null);
+t("'사방 0.5cm로' → '0.5cm 크기로' (과정 글·손질 모두)", sb.steps[0].text.includes("0.5cm 크기로") && !sb.steps[0].text.includes("사방") && !sb.ingredients[0].prep.includes("사방"));
+
 console.log(bad ? `${bad}개 실패` : "모두 통과");
 process.exit(bad ? 1 : 0);
