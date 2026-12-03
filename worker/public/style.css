@@ -448,6 +448,7 @@ h2 small { font-weight: 500; color: var(--sub); font-size: 15px; margin-left: 6p
 
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .player.in-hero { position: absolute; top: 22px; left: 50%; transform: translateX(-50%); z-index: 2; }
+.prep-hero:has(.player) { padding-top: 40px; } /* 플레이어가 냄비 김 그림을 가리지 않게 그림을 조금 아래로 */
 .top-right #cook-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .player { display: inline-flex; align-items: center; gap: 4px; padding: 3px; flex: none;
   background: #fff; border: 1.5px solid var(--line); border-radius: 99px; box-shadow: var(--shadow); }
