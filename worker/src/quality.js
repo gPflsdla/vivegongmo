@@ -227,6 +227,14 @@ export function checkRecipe(recipe, original = null) {
     if (!ok) add(`'${i.name}'을(를) 불에 익히는 단계가 없어. ${first + 1}단계에서 섞은 뒤 팬·냄비에 넣어 익히는 말이 빠졌어. 날로 먹으면 안 되니 반죽(재료)을 팬에 올려 익히는 단계를 분명히 써.`);
   }
 
+  // 찜기 물이 1/2종이컵뿐인데 15분 찌기 → 물이 졸아 냄비가 탐 (동그랑땡 찜)
+  const steamMin = recipe.steps.filter((s) => s.action === "찌기" || /쪄요|쪄서|찌세요/.test(s.text)).reduce((a, s) => a + (Number(s.minutes) || 0), 0);
+  recipe.steps.forEach((s, k) => {
+    const m = s.text.match(/찜기[^.]*?물\s*((?:\d+(?:\s*[과와]\s*)?)?\d*\/?\d+\s*(?:종이컵|밥숟가락))/);
+    const ml = m ? toMl(m[1]) : null;
+    if (ml && ml < 360 && steamMin >= 8) add(`${k + 1}단계에서 찜기에 물 ${m[1]}만 붓고 ${steamMin}분 쪄. 그 물은 금방 졸아서 냄비가 타. 찜기 아래 물은 '넉넉히(3종이컵쯤)'로 쓰고, 재료 칸의 물에는 넣지 마.`);
+  });
+
   // 재료가 과정 어디에도 안 쓰임
   for (const i of ings) {
     const used = recipe.steps.some((s) => s.uses.some((u) => same(u, i.name)) || textHas(s.text, i.name));
