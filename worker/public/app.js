@@ -637,6 +637,8 @@ function openMy() {
 let wakeLock = null;
 
 async function openCook() {
+  // 새로 요리를 시작하면 지난번 타이머는 모두 지운다
+  clearTimer(); tm.step = null; bg.clear(); clearInterval(bgId); bgId = null;
   show("cook");
   unlockAudio();
   try { wakeLock = await navigator.wakeLock?.request("screen"); } catch { /* 지원하지 않으면 넘어간다 */ }
@@ -700,7 +702,12 @@ function renderStep() {
 $("#cook-prev").addEventListener("click", () => { if (state.step > 0) { state.step--; renderStep(); } });
 $("#cook-next").addEventListener("click", () => {
   if (state.step < state.recipe.steps.length - 1) { state.step++; renderStep(); }
-  else openDone();
+  else {
+    // 아직 도는 타이머가 있으면 불 위에 냄비가 남아 있을 수 있다 → 한 번 묻는다
+    const running = tm.id || [...bg.values()].some((b) => !b.done);
+    if (running && !confirm("아직 타이머가 돌고 있어요.\n불을 끄셨나요? 요리를 끝낼까요?")) return;
+    openDone();
+  }
 });
 $("#cook-voice").addEventListener("click", () => {
   state.voice = !state.voice;
@@ -711,16 +718,66 @@ $("#cook-stop").addEventListener("click", () => { closeCook(); show("prep"); });
 
 // ---------- 타이머: 시작 · 멈춤 · 계속 · +1분 · 처음부터 ----------
 // base: 레시피에 적힌 시간(바뀌지 않음), total: +1분을 더한 지금의 목표 시간, left: 남은 시간
-const tm = { base: 0, total: 0, left: 0, id: null, done: false, started: false };
+const tm = { base: 0, total: 0, left: 0, id: null, done: false, started: false, step: null };
+// 다른 단계로 넘어가도 돌던 타이머는 꺼지지 않게 따로 돌린다 (15분 끓이는 동안 다음 단계 양념을 보는 경우)
+const bg = new Map(); // 단계 번호 → { end, total, done }
+let bgId = null;
 const fmt = (sec) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
 function setupTimer(minutes) {
+  // 같은 단계를 다시 그릴 때('읽어 주기' 켜고 끄기)는 돌던 타이머를 그대로 둔다
+  if (tm.step === state.step && (tm.id || tm.started || tm.done)) {
+    $("#cook-timer").hidden = !minutes;
+    drawTimer();
+    return;
+  }
+  // 다른 단계로 넘어가면 돌던 타이머는 뒤에서 계속 돈다
+  if (tm.id && tm.step != null && tm.step !== state.step) {
+    tm.left = Math.max(0, Math.ceil((tm.end - Date.now()) / 1000));
+    bg.set(tm.step, { end: tm.end, total: tm.total, done: false });
+    if (!bgId) bgId = setInterval(bgTick, 500);
+  }
   clearTimer();
+  tm.step = state.step;
   $("#cook-timer").hidden = !minutes;
-  if (!minutes) return;
+  if (!minutes) { drawBg(); return; }
   tm.base = tm.total = tm.left = minutes * 60;
   tm.done = false;
   tm.started = false;
+  // 뒤에서 돌던 이 단계 타이머로 돌아오면 이어서
+  const back = bg.get(state.step);
+  if (back) {
+    bg.delete(state.step);
+    tm.total = back.total;
+    tm.started = true;
+    if (back.done) { tm.left = 0; tm.done = true; }
+    else { tm.end = back.end; tm.left = Math.max(0, Math.ceil((back.end - Date.now()) / 1000)); tm.id = setInterval(tick, 500); }
+  }
   drawTimer();
+  drawBg();
+}
+function bgTick() {
+  for (const [k, b] of bg) {
+    if (!b.done && Date.now() >= b.end) {
+      b.done = true;
+      chime("timer");
+      speak(`${k + 1}단계 시간이 다 됐어요.`);
+      navigator.vibrate?.([200, 120, 200]);
+    }
+  }
+  if (![...bg.values()].some((b) => !b.done)) { clearInterval(bgId); bgId = null; }
+  drawBg();
+}
+// 요리 화면 위쪽: "⏱ 1단계 타이머 3:12 남음 [보기]" / "🔔 1단계 시간이 다 됐어요 [보기]"
+function drawBg() {
+  const box = $("#bg-timers");
+  if (!box) return;
+  box.hidden = bg.size === 0;
+  box.replaceChildren(...[...bg].sort((a, b) => a[0] - b[0]).map(([k, b]) => {
+    const left = Math.max(0, Math.ceil((b.end - Date.now()) / 1000));
+    return el("div", { class: "bg-timer" + (b.done ? " done" : "") },
+      el("span", {}, b.done ? `🔔 ${k + 1}단계 시간이 다 됐어요` : `⏱ ${k + 1}단계 타이머 ${fmt(left)} 남음`),
+      el("button", { type: "button", class: "btn outline", onclick: () => { state.step = k; renderStep(); } }, "보기"));
+  }));
 }
 function drawTimer() {
   $("#timer-left").textContent = fmt(Math.max(0, tm.left));
@@ -777,6 +834,7 @@ $("#timer-reset").addEventListener("click", () => { clearTimer(); tm.total = tm.
 document.addEventListener("visibilitychange", async () => {
   if (document.visibilityState !== "visible") return;
   if (tm.id) tick();
+  if (bgId) bgTick();
   // 다른 앱을 봤다 오면 '화면 꺼짐 방지'가 풀리므로 요리 중이면 다시 켠다
   if (current() === "cook") { try { wakeLock = await navigator.wakeLock?.request("screen"); } catch { /* 넘어감 */ } }
 });
@@ -786,6 +844,11 @@ function clearTimer() {
 }
 function closeCook() {
   clearTimer();
+  tm.step = null;
+  bg.clear();
+  clearInterval(bgId);
+  bgId = null;
+  drawBg();
   stopSpeaking();
   wakeLock?.release?.().catch(() => {});
   wakeLock = null;
