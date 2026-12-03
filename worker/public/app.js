@@ -885,14 +885,16 @@ function musicHold(why, on) { on ? music.holds.add(why) : music.holds.delete(why
 function musicDuck(on) { if (music.ducked !== on) { music.ducked = on; musicLevelNow(); } }
 const VOL_NAME = { 1: "작게", 2: "보통", 3: "크게" };
 function drawMusic() {
-  const playing = !!music.src;
+  // 휴대폰은 첫 터치 전엔 소리가 안 난다(오디오가 잠겨 있음) → 그땐 '나오는 중'이라 하지 않는다
+  const playing = !!music.src && audio?.state === "running";
+  if (audio && !audio.__watched) { audio.__watched = true; audio.addEventListener?.("statechange", drawMusic); }
   const bar = $("#player");
   bar.classList.toggle("on", playing);
   bar.classList.toggle("off", !music.want);
-  $("#music-state").textContent = playing ? "나오는 중" : music.holds.has("voice") || music.holds.has("listen") ? "말하는 동안 멈춤" : music.want && music.paused ? "잠깐 멈춤" : music.want ? "곧 나와요" : "꺼져 있어요";
+  $("#music-state").textContent = playing ? "나오는 중" : music.holds.has("voice") || music.holds.has("listen") ? "말하는 동안 멈춤" : music.want && music.paused ? "잠깐 멈춤" : music.want ? "화면을 누르면 나와요" : "꺼져 있어요";
   // 재생 중이면 '멈추기', 아니면 '틀기' 한 버튼으로
   const tg = $("#music-toggle");
-  tg.classList.toggle("is-playing", playing);
+  tg.classList.toggle("is-playing", !!music.src); // 잠겨 있어도 틀기로 한 상태면 멈추기 버튼
   tg.setAttribute("aria-label", playing ? "음악 잠깐 멈추기" : "음악 틀기");
   $("#music-off").disabled = !music.want;
   $("#music-vol-text").textContent = VOL_NAME[music.vol] || "보통";
