@@ -74,19 +74,20 @@ export default {
     if (!food || !stage) return json({ error: "음식 이름과 단계(1~3)를 보내 주세요." }, 400);
 
     let cacheKeyTail = "";
+    let cached = null, redo = false;
     try {
       // 같은 음식·단계·몸 상태는 저장해 둔 결과를 바로 돌려준다. (#9 무료 한도·속도)
       const who = [...profile.conditions, ...today].sort().join(",") || "-";
       const what = recipe ? `r${recipe.id}` : food.replace(/\s+/g, "");
       cacheKeyTail = `${Number(body.stage)}:${what}:${who}`;
       const cacheKey = `${CACHE_VERSION}:${cacheKeyTail}`;
-      const cached = env.CACHE ? await env.CACHE.get(cacheKey, "json").catch(() => null) : null;
+      cached = env.CACHE ? await env.CACHE.get(cacheKey, "json").catch(() => null) : null;
       // 저장된 결과가 나중에 찾은 큰 문제(물만 넣고 간 무스, 물 1/2컵에 면 삶기)를 안고 있으면 새로 바꾼다 (그런 결과만, 한 번)
-      let redo = false;
-      try { redo = !!cached && checkRecipe(cached, recipe).some((x) => REDO.test(x)); } catch { redo = false; }
+      try { redo = !!cached && !cached.redone && checkRecipe(cached, recipe).some((x) => REDO.test(x)); } catch { redo = false; }
       if (cached && !redo) return json({ ...refresh(cached, recipe, profile, today), cached: true });
 
       if (tooMany(request.headers.get("CF-Connecting-IP") || "?")) {
+        if (cached) return json({ ...refresh(cached, recipe, profile, today), cached: true });
         return json({ error: "지금 쓰는 분이 많아요. 1분 뒤에 다시 눌러 주세요." }, 429);
       }
       const stageNo = Number(body.stage);
@@ -166,13 +167,16 @@ export default {
       if (env.CACHE) {
         // 저장이 실패해도(무료 저장 횟수 초과 등) 이미 만든 결과는 그대로 돌려준다
         try {
-          await env.CACHE.put(cacheKey, JSON.stringify(out), { expirationTtl: 60 * 60 * 24 * 30 });
+          // 다시 바꾼 결과는 표시해 둬서, 또 문제가 남아도 계속 다시 바꾸지 않게 (무료 한도)
+          await env.CACHE.put(cacheKey, JSON.stringify(redo ? { ...out, redone: true } : out), { expirationTtl: 60 * 60 * 24 * 30 });
           // 버전과 상관없는 '마지막 성공' 사본: AI가 바쁘거나 무료 한도를 다 썼을 때 대신 보여 준다
           await env.CACHE.put(`last:${cacheKeyTail}`, JSON.stringify(out), { expirationTtl: 60 * 60 * 24 * 60 });
         } catch { /* 저장 못 해도 계속 */ }
       }
       return json({ ...out, cached: false });
     } catch (err) {
+      // 다시 바꾸려다 실패하면 저장돼 있던 결과를 그대로 준다
+      if (cached && redo) { try { return json({ ...refresh(cached, recipe, profile, today), cached: true }); } catch { /* 아래로 */ } }
       // AI가 바쁘거나(503) 한도를 넘었으면(429), 예전에 같은 음식·단계·몸 상태로 바꿔 둔 결과라도 돌려준다
       if (env.CACHE && cacheKeyTail) {
         for (const key of [`last:${cacheKeyTail}`, ...OLD_VERSIONS.map((v) => `${v}:${cacheKeyTail}`)]) {
