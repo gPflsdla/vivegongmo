@@ -422,7 +422,7 @@ function bars(p, n = null) {
 function miniIngs(names, amounts = {}, need = false) {
   return el("div", { class: "mini-ings" }, ...names.map((n) =>
     el("span", { class: "mini" + (need ? " need" : "") }, img(ingIcon(n)),
-      el("span", { class: "mini-txt" }, el("b", {}, n), amounts[n] ? el("small", {}, amounts[n]) : null))));
+      el("span", { class: "mini-txt" }, el("b", {}, n), amounts[n] && /\d/.test(amounts[n]) ? el("small", {}, amounts[n]) : null))));
 }
 
 function renderPick() {
