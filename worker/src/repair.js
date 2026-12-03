@@ -15,7 +15,7 @@ function josaFix(word, j) {
 export function repairRecipe(recipe, original) {
   // 1) 제목에 붙은 단계 설명 떼기: "전복죽 (3단계)", "사과 북엇국 (2단계: 잇몸으로 으깰 수 있어요)"
   recipe.title = recipe.title
-    .replace(/\s*[(\[]\s*[^)\]]*(단계|잇몸|혀로|으깰|으깸)[^)\]]*[)\]]\s*/g, " ")
+    .replace(/\s*[(\[]\s*[^)\]]*(단계|잇몸|혀로|으깰|으깸|으깨|약한 이|씹어|먹어요)[^)\]]*[)\]]\s*/g, " ")
     .replace(/\s*(잇몸식|혀식|잇몸용|[123]단계(용|식)?)$/, "")
     // "감자조림 다지기", "닭볶음탕 다지기 볶음" → "부드러운 감자조림", "부드러운 닭볶음탕" (조리 동작이 이름처럼 붙은 것)
     .replace(/^(.+?)\s+(다지기|다진 것|갈기|간 것)(\s+(볶음|조림|찜))?$/, (m, name) => (/^부드러운/.test(name) ? name : `부드러운 ${name}`))
@@ -60,7 +60,7 @@ export function repairRecipe(recipe, original) {
   // 끓는 냄비에 마른 전분을 바로 넣으면 덩어리진다 → 물에 풀어 넣게 (코다리조림: '전분가루를 넣고 약불에서 1분 볶아')
   for (const st of recipe.steps) {
     const hot = st.heat || /끓|볶|졸|약불|중불|센불/.test(st.text);
-    if (!hot || /풀어|개어|녹여|녹인|섞어 둔|전분물|녹말물/.test(st.text)) continue;
+    if (!hot || /풀어|개어|녹여|녹인|섞어 둔|전분물|녹말물|갈아 둔|간 재료|갈은/.test(st.text)) continue;
     st.text = st.text.replace(/(전분가루|감자전분|옥수수전분|전분|녹말가루|녹말)((?:\s*[\d/]+(?:\s*[과와]\s*[\d/]+)?\s*(?:밥숟가락|찻숟가락))?)(을|를)\s*(넣고|넣어|넣은 뒤)/, "$1$2$3 같은 양의 찬물에 풀어 $4");
   }
   recipe.cautions = (recipe.cautions || []).map(fix);
@@ -137,9 +137,12 @@ export function repairRecipe(recipe, original) {
     if (!/^(소금|맛소금|죽염|천일염|구운소금|꽃소금)$/.test(i.name.replace(/\s/g, ""))) continue;
     // 절였다가 헹구는 소금·데치는 물에 넣는 소금은 먹는 양이 아니라서 그대로 (김치·장아찌)
     if (/김치|깍두기|절임|피클|장아찌|섞박지/.test(recipe.title || "")) continue;
-    if (recipe.steps.some((st) => /소금/.test(st.text) && /절이|절여|절인|헹구|헹궈|소금물|물에 소금|끓는 물/.test(st.text))) continue;
+    if (recipe.steps.some((st) => /소금/.test(st.text) && /절이|절여|절인|헹구|헹궈/.test(st.text))) continue;
+    // 데치는 물에 조금 넣고 나머지는 먹는 데 쓰는 경우(닭가슴살샐러드: 소금 1/3밥숟가락 ≈ 5g)는 데칠 몫까지 3g으로
+    const blanch = recipe.steps.some((st) => /소금/.test(st.text) && /소금물|물에 소금|끓는 물/.test(st.text));
     const g = gramsIn(i.amount);
-    if (g > 1.5) setGrams(i, 1.5);
+    const cap = blanch ? 3 : 1.5;
+    if (g > cap) setGrams(i, cap);
   }
 
   // 3-1) 기름은 1인분에 1밥숟가락(15g)이면 충분하다. 원래 레시피가 튀김용·여러 인분이라 기름이 너무 많으면 줄인다

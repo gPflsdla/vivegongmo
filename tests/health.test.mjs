@@ -180,5 +180,10 @@ repairRecipe(ko, null);
 t("끓는 데 마른 전분 → '찬물에 풀어 넣고'", ko.steps[0].text.includes("찬물에 풀어 넣고"));
 t("만두 60g → 2개, 냉면 면 50g → 1/2줌", household("만두", "60g").startsWith("2개") && household("냉면 면", "50g").startsWith("1/2줌"));
 t("당뇨: 케첩도 반으로", capForHealth({ ingredients: [{ name: "케첩", amount: "1밥숟가락" }], steps: [] }, { conditions: ["diabetes"] }, []).some((h) => h.name === "케첩"));
+// 26차: 제목 끝 '(약한 이로 씹어 먹어요)', 데칠 소금 몫 포함 3g까지
+const sal = { title: "닭가슴살샐러드 (약한 이로 씹어 먹어요)", summary: "", cautions: [], ingredients: [{ name: "소금", amount: "1/3밥숟가락", prep: "" }], steps: [{ text: "끓는 소금물에 시금치를 데쳐요.", uses: ["소금"] }, { text: "남은 소금으로 드레싱을 만들어요.", uses: ["소금"] }] };
+repairRecipe(sal, null);
+t("제목 끝 단계 설명 떼기", sal.title === "닭가슴살샐러드");
+t("데치는 소금물 + 드레싱 소금 1/3밥숟가락 → 3g까지", /\(3g\)/.test(sal.ingredients[0].amount));
 console.log(bad ? `${bad}개 실패` : "모두 통과");
 process.exit(bad ? 1 : 0);
