@@ -939,13 +939,12 @@ function placePlayer(name) {
     scr.insertBefore(top, back);
     top.append(back);
   }
-  if (!top && name === "prep") {
-    top = document.createElement("header");
-    top.className = "top only-right";
-    scr.prepend(top);
-  }
-  p.hidden = NO_PLAYER.has(name) || !top;
-  if (top) {
+  p.classList.toggle("in-hero", name === "prep");
+  if (name === "prep") { // 준비 화면은 그림 칸 위쪽 가운데 (뒤로·읽어 주기 버튼 사이)
+    scr.querySelector(".prep-hero").append(p);
+    p.hidden = false;
+  } else p.hidden = NO_PLAYER.has(name) || !top;
+  if (top && name !== "prep") {
     let right = top.querySelector(".top-right");
     if (!right) { right = document.createElement("span"); right.className = "top-right"; top.append(right); }
     right.prepend(p);

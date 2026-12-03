@@ -447,7 +447,8 @@ h2 small { font-weight: 500; color: var(--sub); font-size: 15px; margin-left: 6p
 @media (max-width: 360px) { .top-right .hand { font-size: 18px; } }
 
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-.top.only-right { justify-content: flex-end; margin-bottom: 10px; }
+.player.in-hero { position: absolute; top: 22px; left: 50%; transform: translateX(-50%); z-index: 2; }
+.top-right #cook-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .player { display: inline-flex; align-items: center; gap: 4px; padding: 3px; flex: none;
   background: #fff; border: 1.5px solid var(--line); border-radius: 99px; box-shadow: var(--shadow); }
 .player[hidden] { display: none; }
