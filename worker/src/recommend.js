@@ -38,14 +38,14 @@ export function parseWords(text) {
     .map(dropJosa)
     .map((w) => w.replace(/(있어요|있어|있다)$/u, ""))
     .map((w) => SYNONYMS[w] || w)
-    .filter((w) => w.length >= 1 && !/^(그리고|또|집에|냉장고에|냉장고|재료|있어요|있어|좀|조금|다|요|다진|삶은|데친|썬|말린|익힌|볶은|구운|찐|생|냉동|남은)$/.test(w));
+    .filter((w) => w.length >= 1 && !/^(그리고|또|집에|냉장고에|냉장고|재료|있어요|있어|있는|있|거|것|뭐|그냥|좀|조금|약간|다|요|하나|둘|셋|넷|한|두|세|네|다섯|개|다진|삶은|데친|썬|말린|익힌|볶은|구운|찐|생|냉동|남은)$/.test(w));
   // "돼지 고기" → "돼지고기"와 "고기"가 함께 남지 않게: 다른 단어에 들어 있는 짧은 단어는 뺀다
   // (단, "파"와 "양파"처럼 다른 재료는 둘 다 둔다)
   return [...new Set(words)].filter((w, i, a) => !a.some((o) => o !== w && o.endsWith(w) && !(NOT_SAME[w] || []).includes(o)));
 }
 
 // 한 글자 재료("파", "무")는 이름 끝이 같을 때만 같은 재료로 본다. 단, "양파"는 "파"가 아니다.
-const NOT_SAME = { 파: ["양파"], 무: ["열무"], 고구마: ["고구마순", "고구마줄기"], 감자: ["감자전분"] };
+const NOT_SAME = { 파: ["양파"], 무: ["열무"], 고구마: ["고구마순", "고구마줄기"], 감자: ["감자전분"], 배추: ["양배추", "적양배추"] };
 function matches(main, word) {
   const m = main.replace(/\s/g, "");
   if (word.length === 1) return m === word || (m.endsWith(word) && !(NOT_SAME[word] || []).includes(m));
@@ -82,7 +82,13 @@ const FOOD_GROUPS = {
   해물: /해물|새우|오징어|조개|바지락|홍합|낙지|문어|굴|전복|게살/,
   채소: /채소|야채|호박|가지|양배추|브로콜리|당근|무|시금치/,
 };
-const groupHit = (base, text) => (FOOD_GROUPS[base] ? FOOD_GROUPS[base].test(text) : text.includes(base));
+// "배추"는 "양배추"가 아니다: 다른 재료 이름을 지운 뒤에 찾는다
+const groupHit = (base, text) => {
+  if (FOOD_GROUPS[base]) return FOOD_GROUPS[base].test(text);
+  let t = text;
+  for (const other of NOT_SAME[base] || []) t = t.split(other).join("");
+  return t.includes(base);
+};
 
 const PROCESSED = /스팸|소시지|비엔나|베이컨|^햄$|슬라이스햄|통조림햄/;
 const HARD_NAME = /칩|강정|바삭|크런치|튀김|가라아게|커틀릿|까스|가스$|스틱|쿠키|누룽|육포|견과|떡$|떡꼬치|떡볶이|인절미|오징어채|쥐포|김부각|부각|족발/;
@@ -181,7 +187,30 @@ function toItem(r, matched, profile, today) {
   };
 }
 
+// 음식 이름이 아닌 말: 한글 글자가 하나도 없거나("ㅁㄴㅇㄹ", "apple", "123", 🍲) 막연한 말("아무거나", "배고파")
+const VAGUE = /^(아무거나|아무거|아무것|아무|뭐든|뭐|뭘|배고파|배고프|배고픈|먹을|먹을거|맛있는|맛있는거|간단한|쉬운|부드러운|부드러운거|추천|추천해줘|알아서|몰라|글쎄)$/;
+export function foodKind(text) {
+  const t = String(text || "").trim();
+  if (!/[가-힣]/.test(t)) return "notfood";
+  const ws = t.replace(/[^가-힣\s]/g, " ").split(/\s+/).filter(Boolean).map((w) => w.replace(/(요|해줘|줘|해|거|것|나)$/, ""));
+  if (ws.length && ws.every((w) => !w || VAGUE.test(w) || /^(먹고|먹지|먹을까|먹을|먹자|먹어|해먹|해먹지|해먹을까|해먹을|만들까|만들지|할까|싶어|싶다|싶은|거|것|좀|뭐|뭘|해|줘|오늘|지금|그냥|저녁|점심|아침|반찬|메뉴|밥)$/.test(w))) return "vague";
+  return "food";
+}
+// 막연하게 말하면: 씹는 단계에 맞춰 부드럽게 바꾸기 좋은 흔한 메뉴를 하나씩 골라 보여 준다
+const EASY = { 1: ["계란찜", "된장찌개", "감자조림"], 2: ["계란찜", "호박죽", "두부조림"], 3: ["호박죽", "계란찜", "된장국"] };
+// 물·기본 양념만으로는 메뉴를 고를 수 없다 ("소금 설탕 간장" → 아무 메뉴나 나옴)
+const BASICS = /^(물|소금|설탕|후추|식용유|기름|참기름|들기름|깨|참깨|통깨|식초|물엿|올리고당|간장|국간장|진간장|양조간장)$/;
+
 export function recommend({ mode, text, profile, today }) {
+  if (mode === "food") {
+    const kind = foodKind(text);
+    if (kind === "notfood") return { words: [], items: [], notFood: true };
+    if (kind === "vague") {
+      const names = EASY[Number(profile?.stage)] || EASY[2];
+      const items = names.map((n) => recommend({ mode: "food", text: n, profile, today }).items[0]).filter(Boolean);
+      return { words: [], items, vague: true };
+    }
+  }
   if (mode === "food") text = cleanFood(text);
   const words = parseWords(text);
   if (words.length === 0) return { words, items: [], food: mode === "food" ? text : undefined };
@@ -200,7 +229,8 @@ export function recommend({ mode, text, profile, today }) {
       let hit;
       if (qs.includes(name)) hit = 20; // 이름이 똑같으면 감점이 있어도 1위 ("잡채"는 냉잡채보다 잡채)
       else if (same) hit = 10 - Math.min(3, (name.length - same.length) * 0.3); // 이름이 비슷할수록 위로
-      else if (split && (groupHit(split.base, name) || r.main.some((m) => groupHit(split.base, m))) && split.re.test(name)) hit = 8;
+      else if (split && split.re.test(name) && groupHit(split.base, name)) hit = 9; // 이름에 재료가 있으면 더 위로
+      else if (split && split.re.test(name) && r.main.some((m) => groupHit(split.base, m))) hit = 8;
       else hit = words.filter((w) => w.length >= 2 && name.includes(w)).length * 3;
       return { r, score: hit, matched: [] };
     });
@@ -208,8 +238,11 @@ export function recommend({ mode, text, profile, today }) {
     // 레시피 모음 어디에도 없는 말("ㅁㄴㅇㄹ", "아무거나")은 재료로 보지 않는다
     const known = words.filter((w) => RECIPES.some((r) => r.all.some((m) => matches(m, w))));
     unknown = words.filter((w) => !known.includes(w));
+    // 물·기본 양념은 다른 재료가 있으면 빼고 고르고, 그것뿐이면 주재료를 말해 달라고 한다
+    const main = known.filter((w) => !BASICS.test(w));
+    if (known.length && !main.length) return { words: known, items: [], unknown, onlyBasics: true };
     words.length = 0;
-    words.push(...known);
+    words.push(...main);
     scored = RECIPES.map((r) => {
       const matched = r.main.filter((m) => words.some((w) => matches(m, w)));
       const usedWords = words.filter((w) => r.main.some((m) => matches(m, w))).length;
@@ -222,6 +255,7 @@ export function recommend({ mode, text, profile, today }) {
 
   const items = scored
     .filter((s) => (mode === "food" ? s.score > 0 : s.used > 0)) // 재료 하나만 말해도 재료가 많은 메뉴까지 버리지 않게
+    .filter((s) => !/이유식|영유아|아기/.test(s.r.name)) // 아기 이유식을 어르신께 권하지 않는다
     .map((s) => ({ ...toItem(s.r, s.matched, profile, today), _score: s.score }))
     .sort((a, b) => b._score - b._penalty - (a._score - a._penalty))
     .slice(0, 3)

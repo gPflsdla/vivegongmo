@@ -404,6 +404,9 @@ async function findRecipes(mode, text) {
     state.words = data.words;
     state.items = data.items;
     state.unknown = data.unknown || [];
+    state.notFood = !!data.notFood; // "ㅁㄴㅇㄹ", "apple": 음식 이름이 아님
+    state.vague = !!data.vague; // "아무거나", "뭐 먹지": 부드럽게 바꾸기 좋은 메뉴를 대신 보여 줌
+    state.onlyBasics = !!data.onlyBasics; // "소금 설탕 간장": 양념만 말함
     if (mode === "food" && data.food) state.text = data.food; // "김치찌개 먹고 싶어" → "김치찌개"
     renderPick();
   } catch (err) {
@@ -432,9 +435,12 @@ function miniIngs(names, amounts = {}, need = false) {
 
 function renderPick() {
   const none = state.items.length === 0;
-  $("#pick-title").innerHTML = none ? "맞는 메뉴를<br />못 찾았어요" : "이 중에서<br />골라 주세요";
+  $("#pick-title").innerHTML = state.vague ? "이런 메뉴는<br />어떠세요?" : state.notFood ? "음식 이름을<br />못 알아들었어요" : none ? "맞는 메뉴를<br />못 찾았어요" : "이 중에서<br />골라 주세요";
   const unknown = state.unknown || [];
-  $("#pick-sub").textContent = state.mode === "ingredients"
+  $("#pick-sub").textContent = state.vague ? "부드럽게 바꾸기 좋은 메뉴예요. 드시고 싶은 음식 이름을 말씀하셔도 돼요."
+    : state.notFood ? "‘김치찌개’, ‘계란찜’처럼 음식 이름을 말씀해 주세요."
+    : state.onlyBasics ? "물·소금·간장 같은 양념 말고, 두부·감자·달걀처럼 주재료를 말씀해 주세요."
+    : state.mode === "ingredients"
     ? (none
       ? (unknown.length ? `${josa(`‘${unknown.join(", ")}’`, "은/는")} 레시피 모음에 없는 재료예요.` : "")
       : `${josa(state.words.join("·"), "으로/로")} 만들 수 있어요`)
@@ -459,7 +465,12 @@ function renderPick() {
         it.seasonings?.length ? el("p", { class: "season-line" }, el("b", {}, "양념·물 "), it.seasonings.join(", ")) : null,
         el("button", { class: "btn primary", onclick: () => convert({ recipeId: it.id, name: it.name, icon: dishIcon(it.name, it.category, it.method) }) }, "이걸로 할래요")));
   });
-  if (state.mode === "food") {
+  if (state.notFood || state.vague) {
+    // 음식 이름이 아닌 말을 '그대로 바꾸기'로 AI에 보내지 않는다
+    cards.push(el("article", { class: "empty" },
+      state.notFood ? el("p", { class: "sub" }, "다시 말하거나 아래 칸에 글자로 써 주세요.") : null,
+      el("button", { class: state.notFood ? "btn primary" : "btn outline", onclick: () => show("home") }, "다시 말하기")));
+  } else if (state.mode === "food") {
     cards.push(el("article", { class: "empty" },
       el("p", { class: "sub" }, cards.length ? "찾는 메뉴가 없으면" : "레시피 모음에 딱 맞는 메뉴가 없어요."),
       el("button", { class: "btn outline", onclick: () => convert({ food: state.text, name: state.text, icon: dishIcon(state.text) }) }, `‘${state.text}’ 그대로 바꾸기`)));

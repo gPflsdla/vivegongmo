@@ -9,7 +9,7 @@ import { checkRecipe, ACTIONS, HEAT_ACTIONS, HEATS } from "./quality.js";
 import { household, normalizeUnits, stepUnits, noTeaspoon } from "./measure.js";
 import { healthPlan, planLines, applyPlan, capForHealth, servingsOf, enforceServing, swapInSteps, shortAmount } from "./health.js";
 import { repairRecipe } from "./repair.js";
-import { recommend, findRecipe, cleanFood } from "./recommend.js";
+import { recommend, findRecipe, cleanFood, foodKind } from "./recommend.js";
 
 // 프롬프트·규칙을 바꾸면 이 값을 올려서 예전 저장 결과를 쓰지 않게 한다.
 const CACHE_VERSION = "v27-2026-12-02"; // v27: 찻숟가락 대신 밥숟가락으로만 계량
@@ -64,7 +64,10 @@ export default {
     }
 
     const recipe = body.recipeId ? findRecipe(body.recipeId) : null;
-    const food = recipe ? recipe.name : cleanFood(body.food).slice(0, 50);
+    // 음식 이름이 아닌 말("ㅁㄴㅇㄹ", "배고파")은 AI에 보내지 않는다 (엉뚱한 레시피가 만들어지고 사용량만 씀)
+    if (!recipe && foodKind(body.food) !== "food") return json({ error: "음식 이름을 말씀해 주세요. 예: 김치찌개, 계란찜" }, 400);
+    // 같은 말을 여러 번 해도 한 번만 ("김치찌개 김치찌개 …")
+    const food = recipe ? recipe.name : [...new Set(cleanFood(body.food).split(/\s+/))].join(" ").slice(0, 40);
     const stage = STAGES[body.stage];
     if (!food || !stage) return json({ error: "음식 이름과 단계(1~3)를 보내 주세요." }, 400);
 
