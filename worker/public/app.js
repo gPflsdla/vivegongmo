@@ -126,10 +126,19 @@ const SEASON = /^(찬|따뜻한|끓는)?물$|육수|소금|간장|된장|고추�
 const img = (icon, alt = "") => el("img", { src: iconUrl(icon), alt, loading: "lazy", draggable: "false" });
 const artBox = (icon, color, cls = "") => el("div", { class: `art-box ${color} ${cls}` }, el("div", { class: "art" }, img(icon)));
 
+// 고른 버튼을 다시 그리면 키보드 초점이 사라진다 → 다시 그린 뒤 같은 자리의 버튼으로 초점을 돌려준다
+function keepFocus(render) {
+  const a = document.activeElement;
+  const host = a && a !== document.body ? a.parentElement : null;
+  const idx = host ? [...host.children].indexOf(a) : -1;
+  const hostId = host?.id;
+  render();
+  if (hostId && !document.body.contains(a)) document.getElementById(hostId)?.children[idx]?.focus({ preventScroll: true });
+}
 function chipGroup(box, options, isOn, onPick, cls = "chip") {
   box.replaceChildren(
     ...options.map(([value, label]) =>
-      el("button", { type: "button", class: cls + (isOn(value) ? " on" : ""), "aria-pressed": String(isOn(value)), onclick: () => onPick(value) }, label),
+      el("button", { type: "button", class: cls + (isOn(value) ? " on" : ""), "aria-pressed": String(isOn(value)), onclick: () => keepFocus(() => onPick(value)) }, label),
     ),
   );
 }
@@ -172,7 +181,7 @@ function renderSetup() {
   $("#stage-list").replaceChildren(
     ...STAGES.map((s) =>
       el("button", { type: "button", class: "stage" + (d.stage === s.no ? " on" : ""), "aria-pressed": String(d.stage === s.no),
-        onclick: () => { d.stage = s.no; renderSetup(); } },
+        onclick: () => { d.stage = s.no; keepFocus(renderSetup); } },
         el("span", { class: "ic-wrap" }, img(`stage_${s.no}`)),
         el("span", {}, el("strong", {}, s.label), el("small", {}, s.hint))),
     ),
@@ -214,12 +223,12 @@ function saveProfile() {
   store.set("vg-profile", p);
 }
 $("#setup-next").addEventListener("click", () => {
-  if (!state.edit && state.page < 3) { state.page++; renderSetup(); window.scrollTo(0, 0); return; }
+  if (!state.edit && state.page < 3) { state.page++; renderSetup(); window.scrollTo(0, 0); focusTitle(document.querySelector(`.setup-page[data-page="${state.page}"]`)); return; }
   saveProfile();
   openHome(state.edit ? "saved" : "");
 });
 $("#setup-back").addEventListener("click", () => {
-  if (!state.edit && state.page > 1) { state.page--; renderSetup(); }
+  if (!state.edit && state.page > 1) { state.page--; renderSetup(); focusTitle(document.querySelector(`.setup-page[data-page="${state.page}"]`)); }
   else if (!state.edit) openIntro();
   else openHome();
 });
@@ -1045,6 +1054,22 @@ function placePlayer(name) {
   musicHold("voice", name === "confirm");
 }
 window.addEventListener("screen", (e) => placePlayer(e.detail));
+// 화면이 바뀌면 그 화면 제목으로 초점을 옮긴다: 화면 읽기 프로그램이 새 화면을 읽어 주고, 키보드는 그 자리부터 이어진다
+function focusTitle(scope) {
+  const h = scope?.querySelector("h1, h2");
+  if (!h) return;
+  h.tabIndex = -1;
+  requestAnimationFrame(() => h.focus({ preventScroll: true }));
+}
+let firstScreen = true;
+window.addEventListener("screen", (e) => {
+  if (firstScreen) { firstScreen = false; return; } // 처음 열 때는 그대로 (첫 화면부터 읽음)
+  // 화면을 다 그린 뒤에 찾는다 (설정 화면은 보이는 쪽 제목)
+  requestAnimationFrame(() => {
+    const scr = document.querySelector(`[data-screen="${e.detail}"]`);
+    if (scr && !scr.hidden) focusTitle(e.detail === "setup" ? scr.querySelector(".setup-page:not([hidden])") : scr);
+  });
+});
 placePlayer(current() || "intro");
 // 휴대폰은 첫 터치 전에는 소리를 못 낸다 → 첫 터치에 음악 시작 (꺼 두지 않았으면)
 document.addEventListener("pointerdown", () => { if (music.want) musicSync(); }, { once: true });
