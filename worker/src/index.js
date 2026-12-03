@@ -83,7 +83,7 @@ export default {
       const cacheKey = `${CACHE_VERSION}:${cacheKeyTail}`;
       cached = env.CACHE ? await env.CACHE.get(cacheKey, "json").catch(() => null) : null;
       // 저장된 결과가 나중에 찾은 큰 문제(물만 넣고 간 무스, 물 1/2컵에 면 삶기)를 안고 있으면 새로 바꾼다 (그런 결과만, 한 번)
-      try { redo = !!cached && !cached.redone && checkRecipe(cached, recipe).some((x) => REDO.test(x)); } catch { redo = false; }
+      try { redo = !!cached && !cached.redone && (checkRecipe(cached, recipe).some((x) => REDO.test(x)) || grainIssues(cached, profile, food).length > 0); } catch { redo = false; }
       if (cached && !redo) return json({ ...refresh(cached, recipe, profile, today), cached: true });
 
       if (tooMany(request.headers.get("CF-Connecting-IP") || "?")) {
@@ -107,7 +107,7 @@ export default {
 
       // 2) 코드 검사: 따라 할 수 있는지(quality) + 씹기 단계 안전(safety)
       const inspect = (r) => ({
-        quality: [...checkRecipe(r, recipe), ...methodIssues(r, today, stageNo), ...textureIssues(r, stageNo)],
+        quality: [...checkRecipe(r, recipe), ...methodIssues(r, today, stageNo), ...textureIssues(r, stageNo), ...grainIssues(r, profile, food)],
         safety: checkStage({ ...r, steps: r.steps.map((x) => x.text) }, stageNo),
       });
       let found = inspect(result.recipe);
@@ -273,6 +273,17 @@ function cleanToday(t) {
 }
 
 // 소화가 안 되는 날에 볶기·굽기·튀기기가 남아 있으면 검수에서 고치게 한다.
+// 당뇨인데 잡곡·현미를 흰쌀로 바꿈 (잡곡밥: '당뇨를 위해 잡곡 대신 쌀을 늘리고' — 거꾸로)
+const GRAIN = /잡곡|현미|보리|귀리|오트|흑미|수수|기장|퀴노아/;
+function grainIssues(r, profile, food) {
+  if (!(profile?.conditions || []).includes("diabetes")) return [];
+  const had = GRAIN.test(String(food || ""));
+  const keeps = r.ingredients.some((i) => GRAIN.test(i.name));
+  if ((had && !keeps) || /(잡곡|현미|보리)\s*대신\s*(흰\s*)?쌀/.test(`${r.summary} ${(r.cautions || []).join(" ")}`))
+    return ["당뇨가 있으신 분인데 잡곡·현미를 흰쌀로 바꿨어. 흰쌀은 혈당을 더 빨리 올려. 잡곡·현미는 그대로 두고, 6시간 이상 불려 물을 넉넉히(쌀의 1.5배) 잡아 부드럽게 짓는 것으로 고쳐. 요약 글도 맞춰."];
+  return [];
+}
+
 function methodIssues(r, today, stageNo = 1) {
   // 기름에 튀기기는 뜨거운 기름이 위험하고(화상), 튀김옷이 딱딱해져서 어느 단계든 다른 방법으로
   const fried = r.steps
@@ -321,7 +332,7 @@ function healthLines(profile, today) {
   const lines = [];
   const c = new Set(profile.conditions);
   if (c.has("hypertension")) lines.push("혈압이 높으신 분: 간장·소금·된장·젓갈은 원래보다 줄이고, 국물은 적게 드시도록 해.");
-  if (c.has("diabetes")) lines.push("당뇨가 있으신 분: 설탕·물엿·꿀은 줄이고, 밥·면·떡은 적게 곁들이도록 해.");
+  if (c.has("diabetes")) lines.push("당뇨가 있으신 분: 설탕·물엿·꿀은 줄이고, 밥·면·떡은 적게 곁들이도록 해. 잡곡·현미·보리는 흰쌀로 바꾸지 말고 오래 불려 물을 넉넉히 잡아 부드럽게 지어.");
   if (c.has("dyslipidemia")) lines.push("콜레스테롤이 높으신 분: 기름을 줄이고 튀기기 대신 찌기·삶기·끓이기를 써.");
   if (today.includes("indigestion")) lines.push("오늘 소화가 잘 안 되는 분: 튀기기·볶기 대신 찌기·데치기·끓이기를 쓰고, 맵고 자극적인 양념은 줄이고, 양은 조금 적게.");
   if (today.includes("sleep")) lines.push("오늘 잠을 잘 못 잔 분: 커피·녹차처럼 카페인이 든 재료는 쓰지 마.");
