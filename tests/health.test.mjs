@@ -1,5 +1,5 @@
 // 몸 상태별 양 조절(worker/src/health.js) 시험. 실행: npm test
-import { healthPlan, applyPlan, capForHealth, sodiumCut, parseGrams, servingsOf, enforceServing } from "../worker/src/health.js";
+import { healthPlan, applyPlan, capForHealth, sodiumCut, rinseSalty, parseGrams, servingsOf, enforceServing } from "../worker/src/health.js";
 import { repairRecipe } from "../worker/src/repair.js";
 import { findRecipe } from "../worker/src/recommend.js";
 import { toMl, household } from "../worker/src/measure.js";
@@ -148,6 +148,15 @@ t("글에 '1분'이면 시간 칸도 1분", salmon.steps[3].minutes === 1);
 const dplan = healthPlan(findRecipe("37"), { conditions: ["hypertension"] }, []);
 t("된장국 고혈압: 된장 5g→2.5g → 나트륨 약 108mg 줄어듦", sodiumCut(dplan, dplan.map((p) => ({ name: p.name }))) === 108);
 t("당뇨만이면 나트륨은 안 줄어듦", sodiumCut(healthPlan(findRecipe("37"), { conditions: ["diabetes"] }, []), [{ name: "된장" }]) === 0);
+
+// 22차: 고혈압 김치는 헹궈서(말로 입력한 음식은 1/2종이컵까지), 말로 입력한 음식 주재료 1인분
+const kk = { ingredients: [{ name: "깍두기", amount: "1종이컵", prep: "국물을 짜요" }], steps: [{ text: "깍두기 1종이컵을 넣어요.", uses: ["깍두기"] }] };
+const kh = rinseSalty(kk, { conditions: ["hypertension"] }, true);
+t("고혈압 깍두기 1종이컵 → 1/2종이컵, 헹궈서, 과정 글도", kh[0].to.includes("헹궈서") && kk.ingredients[0].amount === "1/2종이컵" && kk.steps[0].text.includes("깍두기 1/2종이컵") && kk.ingredients[0].prep.includes("헹궈"));
+t("고혈압 아니면 그대로", rinseSalty({ ingredients: [{ name: "김치", amount: "1종이컵" }], steps: [] }, { conditions: [] }, true).length === 0);
+const beans = { title: "콩자반", cautions: [], ingredients: [{ name: "검정콩", amount: "3/4종이컵 (150g)" }], steps: [{ text: "검정콩을 불려요.", uses: ["검정콩"] }] };
+repairRecipe(beans, null);
+t("말로 입력한 콩자반 마른 콩 150g → 50g", /50g/.test(beans.ingredients[0].amount));
 
 console.log(bad ? `${bad}개 실패` : "모두 통과");
 process.exit(bad ? 1 : 0);

@@ -223,3 +223,28 @@ export function sodiumCut(plan, shown) {
   }
   return Math.round(mg);
 }
+
+// 고혈압: 김치·깍두기·장아찌는 양을 반으로 줄이면 음식이 달라지므로 '물에 한 번 헹궈' 짠맛을 뺀다.
+// 원래 레시피가 없는 음식(말로 입력)은 1인분 1/2종이컵까지로도 맞춘다 (깍두기 1종이컵 ≈ 나트륨 1,000mg)
+const PICKLED = /김치|깍두기|섞박지|장아찌|짠지|단무지|오이지|짱아찌/;
+export function rinseSalty(recipe, profile = {}, free = false) {
+  if (!(profile.conditions || []).includes("hypertension")) return [];
+  const shown = [];
+  for (const ing of recipe.ingredients) {
+    const n = ing.name.replace(/\s/g, "");
+    if (!PICKLED.test(n) || /국물|육수/.test(n)) continue;
+    const before = shortAmount(ing.amount);
+    let to = "헹궈서";
+    if (free && (toMl(ing.amount) || 0) > 100) {
+      ing.amount = "1/2종이컵";
+      swapInSteps(recipe, ing.name, before, "1/2종이컵");
+      to = "1/2종이컵, 헹궈서";
+    }
+    if (!/헹궈|헹구/.test(ing.prep || "")) {
+      const p = String(ing.prep || "").trim();
+      ing.prep = `${p}${p && !/[.!?]$/.test(p) ? "." : ""} 물에 한 번 헹궈 짠맛을 빼요.`.trim();
+    }
+    shown.push({ name: ing.name, from: before, to, why: ["혈압"] });
+  }
+  return shown;
+}

@@ -104,6 +104,18 @@ export function repairRecipe(recipe, original) {
     if (g > 15) setGrams(i, 15);
   }
 
+  // 2-9) 원래 레시피가 없는 음식(말로 입력)은 1인분 기준이 없어 주재료가 몇 인분씩 나온다 (콩자반 마른 검정콩 150g, 견과류죽 견과류 50g)
+  //      마른 콩·견과·쌀은 1인분으로 줄인다. 원래 레시피가 있으면 enforceServing이 맡는다
+  if (!original) {
+    const MAIN_CAP = [[/^(마른)?(콩|검정콩|검은콩|서리태|대두|백태|팥|녹두|병아리콩|강낭콩|땅콩)$/, 50], [/견과|호두|아몬드|잣|캐슈넛|피칸|해바라기씨|호박씨/, 30], [/^(쌀|찹쌀|멥쌀|현미|백미|불린쌀|불린 쌀)$/, 100]];
+    for (const i of recipe.ingredients) {
+      const n = i.name.replace(/\s/g, "");
+      const cap = MAIN_CAP.find(([re]) => re.test(n))?.[1];
+      const g = gramsIn(i.amount);
+      if (cap && g > cap * 1.2) setGrams(i, cap);
+    }
+  }
+
   // 3-0) 소금은 몸 상태와 상관없이 1인분 1.5g(3꼬집)까지. '계란찜 소금 1/2밥숟가락'(약 7.5g = 하루 권장량보다 많음)을 실제로 확인
   for (const i of recipe.ingredients) {
     if (!/^(소금|맛소금|죽염|천일염|구운소금|꽃소금)$/.test(i.name.replace(/\s/g, ""))) continue;

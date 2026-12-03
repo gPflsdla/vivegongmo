@@ -7,7 +7,7 @@ import { AGE_KEYS } from "./nutrition.js";
 import { checkStage } from "./safety.js";
 import { checkRecipe, ACTIONS, HEAT_ACTIONS, HEATS } from "./quality.js";
 import { household, normalizeUnits, stepUnits, noTeaspoon } from "./measure.js";
-import { healthPlan, planLines, applyPlan, capForHealth, sodiumCut, servingsOf, enforceServing, swapInSteps, shortAmount } from "./health.js";
+import { healthPlan, planLines, applyPlan, capForHealth, sodiumCut, rinseSalty, servingsOf, enforceServing, swapInSteps, shortAmount } from "./health.js";
 import { repairRecipe } from "./repair.js";
 import { recommend, findRecipe, cleanFood, foodKind } from "./recommend.js";
 
@@ -145,7 +145,7 @@ export default {
       repairRecipe(result.recipe, recipe);
       // 7) 줄이기로 한 양념이 정말 줄었는지 확인하고, 아니면 코드가 맞춘다.
       // 원래 레시피가 없는 음식은 1인분 상한으로 (말로 입력한 '제육볶음'에 고혈압이어도 간장 1밥숟가락 그대로이던 문제)
-      const health = recipe ? applyPlan(result.recipe, plan) : capForHealth(result.recipe, profile, today);
+      const health = [...(recipe ? applyPlan(result.recipe, plan) : capForHealth(result.recipe, profile, today)), ...rinseSalty(result.recipe, profile, !recipe)];
       result.recipe.sodiumCut = recipe ? sodiumCut(plan, health) : 0; // 준비 화면 나트륨을 줄인 만큼 낮춰 보여 주려고
       // 8) 찻숟가락은 밥숟가락으로 (숟가락은 밥숟가락 하나로만)
       spoonOnly(result.recipe, health);
@@ -231,6 +231,8 @@ function refresh(out, recipe, profile, today) {
       const fresh = capForHealth(out, profile, today);
       health = [...(out.health || []).filter((h) => !fresh.some((f) => f.name === h.name)), ...fresh];
     }
+    const rinse = rinseSalty(out, profile, !recipe);
+    health = [...health.filter((h) => !rinse.some((x) => x.name === h.name)), ...rinse];
     spoonOnly(out, health);
     out.health = health;
   } catch { /* 못 다듬으면 그대로 */ }
