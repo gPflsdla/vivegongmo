@@ -81,6 +81,16 @@ export function repairRecipe(recipe, original) {
     if (g > 15) setGrams(i, 15);
   }
 
+  // 3-0) 소금은 몸 상태와 상관없이 1인분 1.5g(3꼬집)까지. '계란찜 소금 1/2밥숟가락'(약 7.5g = 하루 권장량보다 많음)을 실제로 확인
+  for (const i of recipe.ingredients) {
+    if (!/^(소금|맛소금|죽염|천일염|구운소금|꽃소금)$/.test(i.name.replace(/\s/g, ""))) continue;
+    // 절였다가 헹구는 소금·데치는 물에 넣는 소금은 먹는 양이 아니라서 그대로 (김치·장아찌)
+    if (/김치|깍두기|절임|피클|장아찌|섞박지/.test(recipe.title || "")) continue;
+    if (recipe.steps.some((st) => /소금/.test(st.text) && /절이|절여|절인|헹구|헹궈|소금물|물에 소금|끓는 물/.test(st.text))) continue;
+    const g = gramsIn(i.amount);
+    if (g > 1.5) setGrams(i, 1.5);
+  }
+
   // 3-1) 기름은 1인분에 1밥숟가락(15g)이면 충분하다. 원래 레시피가 튀김용·여러 인분이라 기름이 너무 많으면 줄인다
   for (const i of recipe.ingredients) {
     if (!/기름|식용유|오일|올리브유|포도씨유|카놀라유|현미유|버터/.test(i.name)) continue;

@@ -100,5 +100,14 @@ t("소화 안 되는 날 카레 가루는 1/2밥숟가락까지 (1/4로 줄이�
 const coffee = { ingredients: [{ name: "커피", amount: "1밥숟가락" }], steps: [{ text: "커피를 넣어요.", uses: ["커피"] }] };
 t("잠 못 잔 날 커피는 뺌", capForHealth(coffee, {}, ["sleep"])[0].to === "뺐어요" && coffee.ingredients.length === 0);
 
+// 12차: 소금은 몸 상태와 상관없이 1인분 1.5g까지
+const egg = { title: "계란찜", ingredients: [{ name: "달걀", amount: "2개" }, { name: "소금", amount: "1/2밥숟가락" }], steps: [{ text: "달걀 2개, 소금 1/2밥숟가락을 섞어요.", uses: ["달걀", "소금"] }] };
+repairRecipe(egg, null);
+t("계란찜 소금 1/2밥숟가락(약 7.5g) → 3꼬집(1.5g), 과정 글도", egg.ingredients[1].amount.startsWith("3꼬집") && egg.steps[0].text.includes("소금 3꼬집"));
+
+const brine = { title: "오이무침", ingredients: [{ name: "오이", amount: "1/2개" }, { name: "소금", amount: "1/2밥숟가락" }], steps: [{ text: "오이에 소금 1/2밥숟가락을 뿌려 10분 절인 뒤 물에 헹궈요.", uses: ["오이", "소금"] }] };
+repairRecipe(brine, null);
+t("절였다 헹구는 소금은 그대로", brine.ingredients[1].amount.startsWith("1/2밥숟가락"));
+
 console.log(bad ? `${bad}개 실패` : "모두 통과");
 process.exit(bad ? 1 : 0);
