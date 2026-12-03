@@ -56,5 +56,11 @@ const blanch = { title: "x", summary: "", ingredients: [{ name: "두부", amount
 t("물 2밥숟가락에 '데쳐요' → 지적", checkRecipe(blanch, null).some((x) => x.includes("데치거나 삶으라고")));
 const juk = { title: "홍합죽", summary: "", ingredients: [{ name: "쌀", amount: "2/3종이컵 (100g)" }, { name: "물", amount: "2종이컵 (360mL)" }], steps: [{ text: "쌀과 물 2종이컵을 중불에서 15분 동안 끓여요.", action: "끓이기", heat: "중불", minutes: 15, uses: ["쌀", "물"] }] };
 t("죽인데 쌀 100g에 물 360mL → 지적", checkRecipe(juk, null).some((x) => x.includes("죽인데")));
+// 13차: 국물 요리 물, 마른 팥, 맛탕은 국 아님
+const sujebi = { title: "수제비", summary: "", ingredients: [{ name: "밀가루", amount: "1종이컵" }, { name: "물", amount: "1종이컵 (180mL)" }], steps: [{ text: "밀가루와 물 1/2종이컵으로 반죽해요.", action: "섞기", uses: ["밀가루", "물"] }, { text: "물 1/2종이컵을 중불에서 5분 동안 끓여요.", action: "끓이기", heat: "중불", minutes: 5, uses: ["물"] }] };
+t("수제비 물 180mL → 끓일 물 모자람 지적", checkRecipe(sujebi, null).some((x) => x.includes("국물 요리인데")));
+t("고구마맛탕은 국물 요리로 안 봄", !checkRecipe({ ...sujebi, title: "고구마맛탕" }, null).some((x) => x.includes("국물 요리인데")));
+const pat = { title: "팥죽", summary: "", ingredients: [{ name: "팥", amount: "50g" }, { name: "물", amount: "2종이컵 (360mL)" }], steps: [{ text: "팥과 물 2종이컵을 중불에서 30분 동안 끓여요.", action: "끓이기", heat: "중불", minutes: 30, uses: ["팥", "물"] }] };
+t("마른 팥을 불리지 않고 30분 → 지적", checkRecipe(pat, null).some((x) => x.includes("불리지 않고")));
 console.log(bad ? `${bad}개 실패` : "모두 통과");
 if (bad) process.exit(1);

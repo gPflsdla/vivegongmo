@@ -236,6 +236,7 @@ const NUM = "(\\d+(?:\\.\\d+)?(?:\\s*[과와]\\s*\\d+\\/\\d+)?|\\d+\\/\\d+)";
 export function normalizeUnits(text = "") {
   return String(text)
     .replace(new RegExp(`종이컵\\s*(?:으로\\s*)?${NUM}\\s*컵`, "g"), "$1종이컵")
+    .replace(new RegExp(`(종이컵|밥숟가락)\\s*${NUM}\\s*(?:개|번|잔)`, "g"), "$2$1") // "종이컵 1개" → "1종이컵"
     .replace(new RegExp(`(밥|찻)숟가락\\s*(?:크게|가득|듬뿍|평평하게|깎아서)?\\s*${NUM}\\s*(?:숟가락|스푼|술)`, "g"), "$2$1숟가락")
     .replace(new RegExp(`${NUM}\\s*큰술`, "g"), "$1밥숟가락")
     .replace(new RegExp(`${NUM}\\s*작은술`, "g"), "$1찻숟가락")

@@ -18,7 +18,16 @@ export function repairRecipe(recipe, original) {
   const fix = (t) => String(t)
     .replace(/([어아해워])여([.!,\s]|$)/g, "$1요$2")
     .replace(/(물|육수|국물|소스)(을|를) 부고/g, "$1$2 붓고")
-    .replace(/(종이컵|밥숟가락)(을|를) 부고/g, "$1$2 붓고") // "물 1종이컵을 부고"
+    .replace(/(을|를) 부고/g, "$1 붓고") // "물 1종이컵을 부고", "재료를 부고"
+    .replace(/(기름|식용유|올리브유|버터)([^.]*?)달여요/g, "$1$2달궈요") // 기름을 '달여요'(약 달이기)가 아니라 '달궈요'
+    // "1/2봉와", "1장를"처럼 양 뒤 조사가 받침과 안 맞는 것
+    .replace(/(\d(?:[\d/]|과 |와 )*\s*)(봉|장|종이컵|밥숟가락|쪽|줌|개|모|조각|토막|꼬집|대|마리|가닥|컵|공기|톨|알)(와|과|을|를|이|가|은|는|으로|로)(?=[\s,.]|$)/g, (m, n, u, j) => {
+      const c = u.charCodeAt(u.length - 1) - 0xac00;
+      const has = c >= 0 && c < 11172 && c % 28 !== 0;
+      const rieul = has && c % 28 === 8; // ㄹ 받침은 '로'
+      const pair = { 와: has ? "과" : "와", 과: has ? "과" : "와", 을: has ? "을" : "를", 를: has ? "을" : "를", 이: has ? "이" : "가", 가: has ? "이" : "가", 은: has ? "은" : "는", 는: has ? "은" : "는", 으로: has && !rieul ? "으로" : "로", 로: has && !rieul ? "으로" : "로" };
+      return `${n}${u}${pair[j]}`;
+    })
     .replace(/(잘게|작게|손으로)\s*부(셔|숴|어)?요/g, "$1 부숴요") // "잘게 부요", "부셔요"
     .replace(/요요([.!]|$)/g, "요$1")
     // "첫 번째 단계에서 끓인 육수에" → "끓인 육수에" (화면엔 한 단계씩 보여서 단계 번호로 가리키면 헷갈림)
@@ -148,6 +157,20 @@ export function repairRecipe(recipe, original) {
     const named = recipe.ingredients.filter((ing) => appearsIn(s.text, ing.name)).map((i) => i.name);
     s.uses = named.length ? named : (s.uses || []).filter((u) => recipe.ingredients.some((i) => i.name === u));
   }
+  // 6-0) 요약에 '설탕을 줄이고'라 했는데 설탕은 없고 꿀·올리고당만 있으면 실제 재료 이름으로 (고구마맛탕)
+  const SWEET = /^(설탕|꿀|올리고당|물엿|조청|요리당|시럽)$/;
+  const SALTY = /^(간장|저염간장|국간장|진간장|된장|고추장|소금|액젓|굴소스)$/;
+  for (const [group, word] of [[SWEET, "설탕"], [SALTY, "간장"]]) {
+    if (!new RegExp(`${word}(을|를|은|는|과|와)?\\s*(양을\\s*)?줄`).test(recipe.summary || "")) continue;
+    if (recipe.ingredients.some((i) => i.name.includes(word))) continue;
+    const real = recipe.ingredients.filter((i) => group.test(i.name.replace(/\s/g, "")));
+    if (real.length !== 1) continue;
+    const r = real[0].name;
+    const c = r.charCodeAt(r.length - 1) - 0xac00;
+    const has = c >= 0 && c < 11172 && c % 28 !== 0;
+    recipe.summary = recipe.summary.replace(new RegExp(`${word}(을|를|은|는|과|와)?`), (m, j) => r + (j ? { 을: has ? "을" : "를", 를: has ? "을" : "를", 은: has ? "은" : "는", 는: has ? "은" : "는", 과: has ? "과" : "와", 와: has ? "과" : "와" }[j] : ""));
+  }
+
   // 6-1) 기름만 두르고 '1분 볶아요'(빈 팬 볶기) → '달궈요'
   const PAN_OIL = /기름|식용유|올리브유|버터|현미유|포도씨유/;
   recipe.steps = recipe.steps.map((st) => (st.action === "볶기" && (st.uses || []).length && st.uses.every((u) => PAN_OIL.test(u)) && /볶아요/.test(st.text)

@@ -158,6 +158,23 @@ export function checkRecipe(recipe, original = null) {
     if (rice && water && water < rice * 4) add(`죽인데 쌀 ${rice}g에 물(육수)이 약 ${Math.round(water)}mL뿐이야. 이러면 죽이 안 되고 된밥처럼 돼. 쌀 무게의 6배쯤(쌀 100g이면 물 3과 1/3종이컵, 600mL) 물을 잡고 과정 글의 물 양도 맞춰.`);
   }
 
+  // 국·수제비·국수는 끓일 물이 1인분 1과 1/2종이컵(270mL)은 있어야 한다 (수제비: 밀가루 1종이컵에 끓일 물 1/2종이컵)
+  // (찌개는 원래 국물이 적어서 빼고, 국·탕은 1종이컵 안팎이면 괜찮다. 면·반죽은 물을 먹어서 더 필요)
+  const title = String(recipe.title || "").trim();
+  const need = /수제비|칼국수|국수|우동|라면/.test(title) && !/볶음|비빔|무침|무스|퓌레/.test(title) ? 270 : /(국|탕)$/.test(title) && !/맛탕|탕수|사탕/.test(title) ? 150 : 0;
+  if (need) {
+    const liquid = ings.filter((i) => /^(물|육수|다시마물|멸치육수|닭육수|사골육수|채수|멸치다시마육수)$/.test(norm(i.name))).reduce((a, i) => a + (toMl(i.amount) || 0), 0);
+    if (liquid && liquid < need) add(`국물 요리인데 물(육수)이 모두 약 ${Math.round(liquid)}mL뿐이야. 1인분 끓일 물은 1과 1/2~2종이컵(270~360mL)으로 잡고, 반죽용 물은 따로 적어.`);
+  }
+
+  // 마른 팥·콩은 불리지 않으면 30분 끓여도 안 익는다
+  const bean = ings.find((i) => /^(팥|콩|대두|서리태|강낭콩|병아리콩|검은콩|흰강낭콩|녹두)$/.test(norm(i.name)) && !/불린|삶은|통조림|캔/.test(i.name + (i.prep || "")));
+  if (bean) {
+    const soaked = recipe.steps.some((s) => s.action === "불리기" || /불려|불린|불리|물에\s*담가/.test(s.text));
+    const boil = recipe.steps.filter((s) => ["끓이기", "삶기"].includes(s.action) || /삶아|끓여/.test(s.text)).reduce((a, s) => a + (Number(s.minutes) || 0), 0);
+    if (!soaked && boil < 50) add(`마른 '${bean.name}'을(를) 불리지 않고 ${boil}분만 끓여. 그러면 덜 익어 딱딱해. 물에 6시간 이상 불리는 단계를 넣거나, 삶은 ${bean.name}(시판)을 쓰거나, 50분 이상 푹 삶아.`);
+  }
+
   // 재료가 과정 어디에도 안 쓰임
   for (const i of ings) {
     const used = recipe.steps.some((s) => s.uses.some((u) => same(u, i.name)) || textHas(s.text, i.name));

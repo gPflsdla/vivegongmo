@@ -209,6 +209,10 @@ function refresh(out, recipe, profile, today) {
       swapInSteps(out, i.name, before, shortAmount(i.amount));
     }
     repairRecipe(out, recipe);
+    // 저장된 뒤에 새로 생긴 안전 검사(김·질긴 해산물·수제비 반죽)도 주의 문구로
+    for (const f of checkStage({ ...out, steps: out.steps.map((x) => x.text) }, Number(out.stage))) {
+      if (!(out.cautions || []).includes(f.fix)) out.cautions = [f.fix, ...(out.cautions || [])];
+    }
     // 저장된 뒤에 새로 생긴 알갱이 검사(통깨 등)도 주의 문구로
     for (const p of textureIssues(out, Number(out.stage))) {
       const n = (p.match(/^'([^']+)'은\(는\) 딱딱한/) || [])[1];
@@ -288,7 +292,7 @@ function textureIssues(r, stageNo) {
       out.push(`'${n}'이(가) 갈거나 으깨지 않고 그대로 들어가. 혀로 으깨는 단계라 갈기·으깨기 단계에 넣거나, 육수만 우리는 재료면 건져 내.`);
     }
     // 통깨·참깨 알갱이도 2단계부터는 갈아서 (간 깨·깨소금·부순 깨는 괜찮음)
-    const seed = /통깨|참깨|흑임자|볶은\s*깨|^깨$/.test(n) && !/간\s|부순|빻은|깨소금|가루/.test(n) && !/갈|빻|부수|부숴/.test(i.prep || "");
+    const seed = /통깨|참깨|흑임자|검은\s*깨|검정\s*깨|들깨(?!가루)|볶은\s*깨|^깨$/.test(n) && !/간\s|부순|빻은|깨소금|가루/.test(n) && !/갈|빻|부수|부숴/.test(i.prep || "");
     if (stageNo >= 2 && (CRUNCHY.test(n) || seed) && !ground.has(n)) {
       out.push(`'${n}'은(는) 딱딱한 알갱이라 그대로 올리거나 잘게 다지기만 하면 목에 걸릴 수 있어. 믹서로 곱게 갈아 넣거나 빼.`);
     }
