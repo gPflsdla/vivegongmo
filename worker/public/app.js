@@ -586,7 +586,11 @@ function renderPrep() {
     const changed = fit.filter((h) => h.why.includes(why)).map((h) => h.name);
     if (lab) lines.push([lab, changed.length ? `${changed.slice(0, 3).join("·")} 줄였어요` : "원래 싱거워서 그대로예요"]);
   }
-  if (!state.fromMy && state.today === "indigestion") lines.push(["소화", "맵고 기름진 것을 줄였어요"]);
+  if (!state.fromMy && state.today === "indigestion") {
+    // 실제로 줄인 매운 양념이 있을 때만 '줄였어요' (조리법은 변환할 때 튀기기·볶기를 피하도록 검사함)
+    const spicy = fit.filter((h) => h.why.includes("속 편하게")).map((h) => h.name);
+    lines.push(["소화", spicy.length ? `${spicy.slice(0, 2).join("·")} 줄이고, 튀기지 않았어요` : "튀기거나 맵게 하지 않았어요"]);
+  }
   if (!state.fromMy && state.today === "sleep") lines.push(["잠", "카페인 재료를 뺐어요"]);
   $("#prep-ai").replaceChildren(
     el("b", { class: "prep-ai-title" }, el("span", { "aria-hidden": "true" }, "✨ "), "AI가 맞춰 바꿨어요"),
