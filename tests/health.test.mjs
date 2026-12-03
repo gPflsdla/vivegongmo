@@ -115,5 +115,12 @@ repairRecipe(miss, findRecipe("825"));
 t("글에 나온 '당근'이 재료 칸에 없으면 원래 무게(5g)로 채움", miss.ingredients.some((i) => i.name === "당근" && /5g/.test(i.amount)));
 t("'1/4종이컵 ,' → '1/4종이컵,'", miss.steps[1].text.includes("1/4종이컵,"));
 
+// 16차: "3 1/2종이컵", 양 설명이 이름 자리에 끼어든 말, 끊긴 주의 문구
+const mixed = { title: "수정과", cautions: ["포크로 부드럽게 눌리는 정도로 만들어서."], ingredients: [{ name: "물", amount: "4종이컵 (720mL)" }, { name: "약과", amount: "7조각" }], steps: [{ text: "남은 물 3 1/2종이컵을 넣어요.", uses: ["물"] }, { text: "물 1/2종이컵에 불려요.", uses: ["물"] }, { text: "약과 주사위 크기를 잘게 다져요.", uses: ["약과"] }] };
+repairRecipe(mixed, null);
+t("'3 1/2종이컵' → '3과 1/2종이컵'", mixed.steps[0].text.includes("3과 1/2종이컵"));
+t("'약과 주사위 크기를' → '약과를'", mixed.steps[2].text.startsWith("약과를"));
+t("주의 문구 '만들어서.' → '만들어요.'", mixed.cautions[0].endsWith("만들어요."));
+
 console.log(bad ? `${bad}개 실패` : "모두 통과");
 process.exit(bad ? 1 : 0);

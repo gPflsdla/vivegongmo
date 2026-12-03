@@ -6,6 +6,12 @@ import { same } from "./quality.js";
 const VAGUE_AMOUNT = /조금|약간|적당|기호에\s*따라|취향|입맛에\s*맞게|넉넉히|소량/;
 const FILLER_PREP = /^(준비해요|준비하기|준비|손질해요|손질하기|그대로|없음|-)$/;
 
+// 앞 낱말 받침에 맞춘 조사 (을/를, 은/는, 이/가)
+function josaFix(word, j) {
+  const c = word.charCodeAt(word.length - 1) - 0xac00;
+  const has = c >= 0 && c < 11172 && c % 28 !== 0;
+  return { 을: has ? "을" : "를", 를: has ? "을" : "를", 은: has ? "은" : "는", 는: has ? "은" : "는", 이: has ? "이" : "가", 가: has ? "이" : "가" }[j] || j;
+}
 export function repairRecipe(recipe, original) {
   // 1) 제목에 붙은 단계 설명 떼기: "전복죽 (3단계)", "사과 북엇국 (2단계: 잇몸으로 으깰 수 있어요)"
   recipe.title = recipe.title
@@ -20,6 +26,8 @@ export function repairRecipe(recipe, original) {
     .replace(/(물|육수|국물|소스)(을|를) 부고/g, "$1$2 붓고")
     .replace(/(\d(?:종이컵|밥숟가락|꼬집|개|모|줌|장|쪽|조각|토막|대|마리|가닥|공기))\s+(을|를|에|으로|로|과|와|이|가|은|는|도|만)(?=[\s,.]|$)/g, "$1$2") // "1/4종이컵 에" → "1/4종이컵에"
     .replace(/(\d(?:종이컵|밥숟가락|꼬집|개|모|줌|장|쪽|조각|토막|대|마리|가닥|공기))\s+([,.])/g, "$1$2") // "1/4종이컵 ," → "1/4종이컵,"
+    .replace(/(\d+)\s+(\d+\/\d+)\s*(종이컵|밥숟가락|개|모|줌|장|쪽|조각|토막|대|컵|공기)/g, "$1과 $2$3") // "3 1/2종이컵" → "3과 1/2종이컵" (읽기 쉽게, 양 계산도 되게)
+    .replace(/(\S+) (?:주사위 크기|동전 모양으로 썬|손바닥 크기|어슷 썬|얇게 썬)(을|를|은|는|이|가)(?=\s)/g, (m, n, j) => (/[을를은는이가에로와과도의]$/.test(n) ? m : n + josaFix(n, j))) // "약과 주사위 크기를" → "약과를" (앞말이 이미 조사로 끝나면 그대로)
     .replace(/(을|를) 부고/g, "$1 붓고") // "물 1종이컵을 부고", "재료를 부고"
     .replace(/(기름|식용유|올리브유|버터)([^.]*?)달여요/g, "$1$2달궈요") // 기름을 '달여요'(약 달이기)가 아니라 '달궈요'
     // "1/2봉와", "1장를"처럼 양 뒤 조사가 받침과 안 맞는 것
@@ -37,6 +45,8 @@ export function repairRecipe(recipe, original) {
     .replace(/(앞|이전)\s*단계에서\s*/g, "앞에서 ");
   recipe.steps = recipe.steps.map((s) => ({ ...s, text: fix(s.text) }));
   recipe.summary = fix(recipe.summary || "");
+  // 주의 문구가 "~만들어서."처럼 끊긴 말로 끝나면 "~만들어요."로
+  recipe.cautions = (recipe.cautions || []).map((c) => fix(c).replace(/(어|아|여|해|워|와|춰|져|쳐|켜|혀|겨)서\.$/, "$1요."));
   recipe.cautions = (recipe.cautions || []).map(fix);
 
   for (const i of recipe.ingredients) i.prep = fix(i.prep || "");
