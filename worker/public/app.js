@@ -782,7 +782,12 @@ function closeCook() {
 
 // ---------- 부드러운 알림음 (Web Audio로 직접 만든 '띵동') ----------
 let audio = null;
+// 첫 터치 전에 오디오를 만들면 브라우저가 경고를 띄우고 어차피 소리가 안 난다 → 첫 터치 뒤에만 만든다
+let touched = false;
+document.addEventListener("pointerdown", () => { touched = true; }, { capture: true, once: true });
+document.addEventListener("keydown", () => { touched = true; }, { capture: true, once: true });
 function unlockAudio() {
+  if (!touched) return;
   try {
     audio = audio || new (window.AudioContext || window.webkitAudioContext)();
     if (audio.state === "suspended") audio.resume();
@@ -955,6 +960,7 @@ window.addEventListener("screen", (e) => placePlayer(e.detail));
 placePlayer(current() || "intro");
 // 휴대폰은 첫 터치 전에는 소리를 못 낸다 → 첫 터치에 음악 시작 (꺼 두지 않았으면)
 document.addEventListener("pointerdown", () => { if (music.want) musicSync(); }, { once: true });
+document.addEventListener("keydown", () => { if (music.want) musicSync(); }, { once: true }); // 키보드로 쓰는 분
 // 다른 앱을 보면 멈추고, 돌아오면 이어서
 document.addEventListener("visibilitychange", () => musicHold("hidden", document.visibilityState !== "visible"));
 
