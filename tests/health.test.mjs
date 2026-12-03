@@ -1,5 +1,5 @@
 // 몸 상태별 양 조절(worker/src/health.js) 시험. 실행: npm test
-import { healthPlan, applyPlan, capForHealth, sodiumCut, rinseSalty, parseGrams, servingsOf, enforceServing } from "../worker/src/health.js";
+import { healthPlan, applyPlan, capForHealth, sodiumCut, rinseSalty, parseGrams, servingsOf, enforceServing, shortAmount, swapInSteps } from "../worker/src/health.js";
 import { repairRecipe } from "../worker/src/repair.js";
 import { findRecipe } from "../worker/src/recommend.js";
 import { toMl, household } from "../worker/src/measure.js";
@@ -163,5 +163,16 @@ const sb = { title: "x", cautions: [], ingredients: [{ name: "두부", amount: "
 repairRecipe(sb, null);
 t("'사방 0.5cm로' → '0.5cm 크기로' (과정 글·손질 모두)", sb.steps[0].text.includes("0.5cm 크기로") && !sb.steps[0].text.includes("사방") && !sb.ingredients[0].prep.includes("사방"));
 
+// 25차: 양 바꿀 때 앞 괄호까지 떼서 "(2cm) 4조각"이 남음, 어묵 데치기, 지시문 새는 주의
+t("shortAmount는 끝 무게 괄호만 뗌", shortAmount("주사위 크기(2cm) 4조각 (30g)") === "주사위 크기(2cm) 4조각");
+const mu = { steps: [{ text: "쇠고기와 무 주사위 크기(2cm) 4조각을 넣어요." }] };
+swapInSteps(mu, "무", shortAmount("주사위 크기(2cm) 4조각 (30g)"), "동전 모양으로 썬 6조각");
+t("과정 글 양 바꾸기에 '(2cm) 4조각' 안 남음", mu.steps[0].text === "쇠고기와 무 동전 모양으로 썬 6조각을 넣어요.");
+const ob = { ingredients: [{ name: "어묵", amount: "3장 (100g)", prep: "1cm 크기로 썰어요" }, { name: "햄버그스테이크", amount: "1개", prep: "" }], steps: [] };
+const obs = rinseSalty(ob, { conditions: ["hypertension"] });
+t("고혈압 어묵 → 끓는 물에 데쳐 짠맛 빼기", ob.ingredients[0].prep.includes("데쳐") && obs.some((h) => h.name === "어묵" && h.to === "데쳐서") && !obs.some((h) => h.name === "햄버그스테이크"));
+const meta = { title: "계란말이 무스", summary: "", cautions: ["곱게 갈아요.", "설명과 주의할 때는 혀로 으깨 먹어요 단계 표현만 써요."], ingredients: [], steps: [] };
+repairRecipe(meta, null);
+t("지시문을 옮겨 적은 주의 문구는 뺌", meta.cautions.length === 1);
 console.log(bad ? `${bad}개 실패` : "모두 통과");
 process.exit(bad ? 1 : 0);

@@ -602,8 +602,8 @@ function renderPrep() {
   for (const k of state.fromMy ? [] : state.profile?.conditions || []) {
     const lab = CONDS.find((x) => x[0] === k)?.[1];
     const why = { hypertension: "혈압", diabetes: "당뇨", dyslipidemia: "콜레스테롤" }[k];
-    const changed = fit.filter((h) => h.why.includes(why)).map((h) => h.name);
-    if (lab) lines.push([lab, changed.length ? `${changed.slice(0, 3).join("·")} 줄였어요` : "원래 싱거워서 그대로예요"]);
+    const changed = fit.filter((h) => h.why.includes(why));
+    if (lab) lines.push([lab, changed.length ? didLine(changed) : "원래 싱거워서 그대로예요"]);
   }
   if (!state.fromMy && state.today === "indigestion") {
     // 실제로 줄인 매운 양념이 있을 때만 '줄였어요' (조리법은 변환할 때 튀기기·볶기를 피하도록 검사함)
@@ -643,7 +643,10 @@ function renderPrep() {
 }
 $("#prep-read").addEventListener("click", () => {
   const r = state.recipe;
-  const fit = (r.health || []).map((h) => `${josa(h.name, "은/는")} ${h.to === "뺐어요" ? "뺐어요" : `${josa(h.to.replace(/\s*\(.*\)$/, ""), "으로/로")} 줄였어요`}`).join(", ");
+  const fit = (r.health || []).map((h) => {
+    const v = didOf(h);
+    return `${josa(h.name, "은/는")} ${v === "줄였어요" ? `${josa(h.to.replace(/\s*\(.*\)$/, ""), "으로/로")} 줄였어요` : v}`;
+  }).join(", ");
   speak(`${r.title}. ${r.summary} ${fit ? `몸 상태에 맞춰 ${fit}. ` : ""}재료는 ${r.ingredients.map((i) => `${i.name} ${i.amount}`).join(", ")}입니다.`);
 });
 $("#prep-start").addEventListener("click", () => { state.step = 0; openCook(); });
@@ -1265,6 +1268,21 @@ function showError(err) {
   $("#error-title").textContent = offline ? "인터넷이 연결되지 않았어요" : busy ? "지금 쓰는 분이 많아요" : "잠깐 문제가 생겼어요";
   $("#error-text").textContent = offline ? "인터넷 연결을 확인해 주세요." : "잠시 후에 다시 눌러 주세요.";
   show("error");
+}
+
+// 몸 상태로 바꾼 재료를 실제로 한 일대로 말한다 (김치는 줄인 게 아니라 헹군 것, 어묵은 데친 것)
+function didOf(h) {
+  if (h.to === "뺐어요") return "뺐어요";
+  if (/헹궈서/.test(h.to)) return /종이컵/.test(h.to) ? "줄이고 헹궜어요" : "헹궜어요";
+  if (/데쳐서/.test(h.to)) return "데쳤어요";
+  return "줄였어요";
+}
+function didLine(list) {
+  const groups = new Map();
+  for (const h of list) { const v = didOf(h); if (!groups.has(v)) groups.set(v, []); groups.get(v).push(h.name); }
+  const join = { 줄였어요: "줄이고", 헹궜어요: "헹구고", "줄이고 헹궜어요": "줄이고 헹구고", 데쳤어요: "데치고", 뺐어요: "빼고" };
+  const parts = [...groups].map(([v, names]) => [names.slice(0, 3).join("·"), v]);
+  return parts.map(([n, v], i) => `${n} ${i < parts.length - 1 ? join[v] : v}`).join(", ");
 }
 
 // ---------- 서버 ----------

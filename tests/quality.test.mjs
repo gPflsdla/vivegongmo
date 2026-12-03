@@ -67,5 +67,12 @@ const raw = { title: "x", summary: "", ingredients: [{ name: "전분", amount: "
 t("전분을 섞기만 하고 걸쭉하게 → 지적", checkRecipe(raw, null).some((x) => x.includes("끓여야 걸쭉")));
 const hot = { ...raw, steps: [{ text: "전분물을 넣고 약불에서 1분 동안 섞어 걸쭉하게 만들어요.", action: "섞기", heat: "약불", uses: ["전분"] }] };
 t("약불에서 섞으면 괜찮음", !checkRecipe(hot, null).some((x) => x.includes("끓여야 걸쭉")));
+// 25차: 면 삶는 물이 너무 적음, 물만 넣고 간 무스
+const kal = { title: "칼국수 무스", summary: "", ingredients: [{ name: "칼국수 면", amount: "50g" }, { name: "물", amount: "1종이컵 (180mL)" }], steps: [{ text: "냄비에 물 1/2종이컵을 붓고 끓으면 칼국수 면을 넣고 중불에서 8분 동안 끓여 익혀요.", action: "끓이기", heat: "중불", minutes: 8, uses: ["칼국수 면", "물"] }, { text: "익힌 면을 건져내어 곱게 다져요.", action: "다지기", uses: ["칼국수 면"] }] };
+t("면을 물 1/2종이컵에 삶아 건짐 → 지적", checkRecipe(kal, null).some((x) => x.includes("면을 물")));
+t("물 3종이컵이면 괜찮음", !checkRecipe({ ...kal, steps: [{ ...kal.steps[0], text: kal.steps[0].text.replace("1/2종이컵", "3종이컵") }, kal.steps[1]] }, null).some((x) => x.includes("면을 물")));
+const egg = { title: "계란말이 무스", summary: "", ingredients: [{ name: "달걀", amount: "2개" }, { name: "물", amount: "1/2종이컵 (90mL)" }], steps: [{ text: "달걀을 약불에서 익혀요.", action: "볶기", heat: "약불", minutes: 2, uses: ["달걀"] }, { text: "익힌 달걀과 물 1/2종이컵을 믹서에 넣고 곱게 갈아요.", action: "갈기", uses: ["달걀", "물"] }, { text: "그릇에 담아 5분 두어요.", action: "담기", uses: ["달걀"] }] };
+t("물 넣고 갈기만 한 무스 → 지적", checkRecipe(egg, null).some((x) => x.includes("묽은 물")));
+t("간 뒤 전분 넣고 끓이면 괜찮음", !checkRecipe({ ...egg, steps: [...egg.steps.slice(0, 2), { text: "전분을 넣고 약불에서 1분 동안 저어 가며 끓여요.", action: "끓이기", heat: "약불", minutes: 1, uses: ["달걀"] }] }, null).some((x) => x.includes("묽은 물")));
 console.log(bad ? `${bad}개 실패` : "모두 통과");
 if (bad) process.exit(1);

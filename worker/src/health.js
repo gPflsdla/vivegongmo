@@ -81,17 +81,20 @@ const gramsOf = (amount = "") => {
   const m = String(amount).match(/\(\s*([\d.]+)\s*(?:g|mL|ml)\s*\)|^([\d.]+)\s*(?:g|mL|ml)$/);
   return m ? Number(m[1] || m[2]) : null;
 };
-export const shortAmount = (a) => String(a).replace(/\s*\(.*\)\s*$/, "").trim();
+// 끝의 무게 괄호만 뗀다: "주사위 크기(2cm) 4조각 (30g)" → "주사위 크기(2cm) 4조각" (앞 괄호까지 떼면 과정 글에 "(2cm) 4조각"이 남음)
+export const shortAmount = (a) => String(a).replace(/\s*\([^()]*\)\s*$/, "").trim();
 
 // 과정 글 속 "재료 이름 + 옛 양"을 새 양으로
 export function swapInSteps(recipe, name, oldShort, newShort) {
   if (!oldShort || oldShort === newShort) return;
   // "얇게 썬 5장"은 글에서 "돼지고기 5장"으로 쓰기도 해서 앞의 설명을 뗀 모양도 찾는다
-  const olds = [...new Set([oldShort, oldShort.replace(/^[^\d]+/, "")])].filter(Boolean);
+  // "1/4줌(500원 동전 굵기)"은 글에서 "당면 1/4줌"으로만 쓰기도 해서 속 괄호를 뺀 모양도 찾는다
+  const bare = oldShort.replace(/\([^()]*\)/g, "").replace(/\s+/g, " ").trim();
+  const olds = [...new Set([oldShort, oldShort.replace(/^[^\d]+/, ""), bare, bare.replace(/^[^\d]+/, "")])].filter((o) => o && !/^[^(]*\)/.test(o));
   recipe.steps = recipe.steps.map((s) => {
-    let text = s.text;
-    for (const o of olds) text = text.split(`${name} ${o}`).join(`${name} ${newShort}`);
-    return { ...s, text };
+    // 한 모양만 바꾼다 (바꾼 글을 짧은 모양으로 또 바꾸면 양이 두 번 붙음)
+    const o = olds.find((x) => s.text.includes(`${name} ${x}`));
+    return o ? { ...s, text: s.text.split(`${name} ${o}`).join(`${name} ${newShort}`) } : s;
   });
 }
 
@@ -227,11 +230,21 @@ export function sodiumCut(plan, shown) {
 // 고혈압: 김치·깍두기·장아찌는 양을 반으로 줄이면 음식이 달라지므로 '물에 한 번 헹궈' 짠맛을 뺀다.
 // 원래 레시피가 없는 음식(말로 입력)은 1인분 1/2종이컵까지로도 맞춘다 (깍두기 1종이컵 ≈ 나트륨 1,000mg)
 const PICKLED = /김치|깍두기|섞박지|장아찌|짠지|단무지|오이지|짱아찌/;
+// 어묵·햄·소시지는 그 자체가 짜서(어묵 100g에 나트륨 약 800mg) 끓는 물에 데쳐 짠맛·기름을 뺀다
+const PROCESSED = /어묵|오뎅|햄|소시지|비엔나|베이컨|스팸|맛살/;
 export function rinseSalty(recipe, profile = {}, free = false) {
   if (!(profile.conditions || []).includes("hypertension")) return [];
   const shown = [];
   for (const ing of recipe.ingredients) {
     const n = ing.name.replace(/\s/g, "");
+    if (PROCESSED.test(n) && !/햄버/.test(n) && !/국물|육수/.test(n)) {
+      if (!/데쳐|데치/.test(ing.prep || "")) {
+        const p = String(ing.prep || "").trim();
+        ing.prep = `${p}${p && !/[.!?]$/.test(p) ? "." : ""} 끓는 물에 살짝 데쳐 짠맛을 빼요.`.trim();
+      }
+      shown.push({ name: ing.name, from: shortAmount(ing.amount), to: "데쳐서", why: ["혈압"] });
+      continue;
+    }
     if (!PICKLED.test(n) || /국물|육수/.test(n)) continue;
     const before = shortAmount(ing.amount);
     let to = "헹궈서";

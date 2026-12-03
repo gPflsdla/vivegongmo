@@ -24,6 +24,8 @@ export function repairRecipe(recipe, original) {
 
   // 1-1) 자주 나오는 말 실수 바로잡기: "만들어여" → "만들어요", "물을 부고" → "물을 붓고"
   const fix = (t) => String(t)
+    // 예전 양 바꾸기에서 남은 꼬리: "동전 모양으로 썬 6조각(2cm) 4조각" → "동전 모양으로 썬 6조각"
+    .replace(/(\d+(?:\/\d+)?(?:조각|장|개|토막))\(\d+(?:\.\d+)?cm\)\s*\d+(?:\/\d+)?조각/g, "$1")
     .replace(/([어아해워])여([.!,\s]|$)/g, "$1요$2")
     .replace(/(물|육수|국물|소스)(을|를) 부고/g, "$1$2 붓고")
     .replace(/(\d(?:종이컵|밥숟가락|꼬집|개|모|줌|장|쪽|조각|토막|대|마리|가닥|공기))\s+(을|를|에|으로|로|과|와|이|가|은|는|도|만|의)(?=[\s,.]|$)/g, "$1$2") // "1/4종이컵 에" → "1/4종이컵에"
@@ -56,6 +58,8 @@ export function repairRecipe(recipe, original) {
   recipe.summary = direct(recipe.summary || "");
   recipe.cautions = (recipe.cautions || []).map((c) => direct(fix(c).replace(/(어|아|여|해|워|와|춰|져|쳐|켜|혀|겨)서\.$/, "$1요.")));
   recipe.cautions = (recipe.cautions || []).map(fix);
+  // AI가 우리 지시문을 그대로 옮겨 적은 줄은 뺀다 (계란말이 무스: '설명과 주의할 때는 … 단계 표현만 써요')
+  recipe.cautions = recipe.cautions.filter((c) => !/표현만\s*써|단계 표현|설명과 주의|uses|JSON|지시|규칙대로/.test(c));
 
   for (const i of recipe.ingredients) i.prep = fix(i.prep || "");
   // 양 칸에 이름이 또 들어간 것: "대파" + "대파 1대" → 화면에 '대파 대파 1대'

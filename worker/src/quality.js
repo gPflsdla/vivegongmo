@@ -184,6 +184,25 @@ export function checkRecipe(recipe, original = null) {
     if (!heated) add(`${starchIdx + 1}단계에서 넣은 전분(밀가루)을 끓이지 않아. 전분은 날로 먹으면 안 되고 끓여야 걸쭉해져. 냄비에 넣고 약불에서 1~2분 저어 가며 끓이는 단계로 고치거나, 차갑게 쓰는 시판 점도증진제로 바꿔.`);
   }
 
+  // 면을 삶아 건지는데 물이 1/2종이컵뿐 (칼국수 무스: '물 1/2종이컵에 면을 8분 끓여 건져요' → 물이 졸아 눌어붙음)
+  recipe.steps.forEach((s, k) => {
+    if (!/면|국수|당면|파스타|스파게티|우동|라면/.test(s.text) || !/삶|끓여|끓이/.test(s.text)) return;
+    const next = recipe.steps[k + 1]?.text || "";
+    if (!/건져|건지/.test(s.text + next)) return;
+    const m = s.text.match(/물\s*((?:\d+(?:\s*[과와]\s*)?)?\d*\/?\d+\s*(?:종이컵|밥숟가락))/);
+    const ml = m ? toMl(m[1]) : null;
+    if (ml && ml < 300) add(`${k + 1}단계에서 면을 물 ${m[1]}에 삶아 건지라고 했어. 그 물로는 면이 잠기지 않고 졸아서 눌어붙어. 면은 '넉넉한 물(3종이컵 정도)'에 따로 삶아 건지게 쓰고, 재료 칸의 물은 국물·갈기용 양만 적어.`);
+  });
+
+  // '무스'인데 물을 넣고 갈기만 하고 굳히지 않음 (계란말이 무스: 익힌 달걀 + 물 1/2종이컵을 갈아 5분 두기 → 묽은 물)
+  if (/무스|푸딩/.test(title)) {
+    const g = recipe.steps.map((s) => s.action === "갈기" || /갈아요|갈아\s/.test(s.text)).lastIndexOf(true);
+    if (g >= 0 && /물|육수|우유|두유/.test(recipe.steps[g].text)) {
+      const set = recipe.steps.slice(g).some((s) => (s.heat && s.action !== "갈기") || /전분|녹말|젤라틴|한천|점도|굳혀|굳힌|굳어|쪄|끓여|순두부|연두부|으깬 감자|단호박/.test(s.text));
+      if (!set) add(`${g + 1}단계에서 물을 넣고 갈기만 해서 무스가 아니라 묽은 물이 돼. 물을 줄이고, 간 뒤에 전분을 넣어 약불에서 1~2분 끓여 걸쭉하게 하거나 찜기에 쪄서 굳히는 단계를 넣어.`);
+    }
+  }
+
   // 재료가 과정 어디에도 안 쓰임
   for (const i of ings) {
     const used = recipe.steps.some((s) => s.uses.some((u) => same(u, i.name)) || textHas(s.text, i.name));
