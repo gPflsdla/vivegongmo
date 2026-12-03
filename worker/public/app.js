@@ -65,6 +65,7 @@ function show(name) {
   document.querySelectorAll("[data-screen]").forEach((s) => (s.hidden = s.dataset.screen !== name));
   window.scrollTo(0, 0);
   if (name !== "cook") stopSpeaking();
+  window.dispatchEvent(new CustomEvent("screen", { detail: name })); // 배경 음악 바 옮기기·말하기 화면에서 멈추기
   if (!fromBack && prev !== name) {
     if (name === "intro" || name === "home") history.replaceState({ s: name }, "");
     else history.pushState({ s: name }, "");
@@ -882,27 +883,48 @@ function musicLevelNow() {
 }
 function musicHold(why, on) { on ? music.holds.add(why) : music.holds.delete(why); musicSync(); }
 function musicDuck(on) { if (music.ducked !== on) { music.ducked = on; musicLevelNow(); } }
+const VOL_NAME = { 1: "작게", 2: "보통", 3: "크게" };
 function drawMusic() {
   const playing = !!music.src;
-  $$("[data-music]").forEach((b) => {
-    b.classList.toggle("on", playing);
-    b.setAttribute("aria-label", playing ? "배경 음악 나오는 중 · 조절하기" : "배경 음악 조절");
-  });
-  $("#music-state").textContent = playing ? "지금 음악이 나오고 있어요" : music.want && music.paused ? "잠깐 멈췄어요" : music.want ? "곧 나와요" : "꺼져 있어요";
-  $("#music-play").disabled = playing;
-  $("#music-pause").disabled = !playing;
+  const bar = $("#player");
+  bar.classList.toggle("on", playing);
+  bar.classList.toggle("off", !music.want);
+  $("#music-state").textContent = playing ? "나오는 중" : music.holds.has("voice") || music.holds.has("listen") ? "말하는 동안 멈춤" : music.want && music.paused ? "잠깐 멈춤" : music.want ? "곧 나와요" : "꺼져 있어요";
+  // 재생 중이면 '멈추기', 아니면 '틀기' 한 버튼으로
+  const tg = $("#music-toggle");
+  tg.classList.toggle("is-playing", playing);
+  tg.setAttribute("aria-label", playing ? "음악 잠깐 멈추기" : "음악 틀기");
   $("#music-off").disabled = !music.want;
-  $$("#music-vol [data-vol]").forEach((b) => { const on = b.dataset.vol === music.vol; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); });
-  $$("#sfx-chips [data-sfx]").forEach((b) => { const on = (b.dataset.sfx === "on") === sfxOn; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); });
+  $("#music-vol-text").textContent = VOL_NAME[music.vol] || "보통";
+  $("#music-vol").setAttribute("aria-label", `음악 소리 크기: ${VOL_NAME[music.vol] || "보통"} (누르면 바뀜)`);
+  $("#music-vol").dataset.vol = music.vol;
+  $("#sfx-text").textContent = sfxOn ? "켬" : "끔";
+  $("#sfx-toggle").setAttribute("aria-pressed", String(sfxOn));
+  $("#sfx-toggle").setAttribute("aria-label", `버튼 누를 때 소리 ${sfxOn ? "켜짐" : "꺼짐"} (누르면 바뀜)`);
 }
-$$("[data-music]").forEach((b) => b.addEventListener("click", () => { drawMusic(); $("#music-sheet").showModal?.(); }));
-$("#music-close").addEventListener("click", () => $("#music-sheet").close());
-$("#music-sheet").addEventListener("click", (e) => { if (e.target === e.currentTarget) e.currentTarget.close(); }); // 바깥 누르면 닫기
-$("#music-play").addEventListener("click", () => { music.want = true; music.paused = false; store.set("vg-music", "on"); musicSync(); });
-$("#music-pause").addEventListener("click", () => { music.paused = true; musicSync(); });
+$("#music-toggle").addEventListener("click", () => {
+  if (music.src) music.paused = true;
+  else { music.want = true; music.paused = false; store.set("vg-music", "on"); }
+  musicSync();
+});
 $("#music-off").addEventListener("click", () => { music.want = false; music.paused = false; store.set("vg-music", "off"); musicSync().then(() => { music.offset = 0; }); });
-$$("#music-vol [data-vol]").forEach((b) => b.addEventListener("click", () => { music.vol = b.dataset.vol; store.set("vg-music-vol", music.vol); musicLevelNow(); drawMusic(); }));
-$$("#sfx-chips [data-sfx]").forEach((b) => b.addEventListener("click", () => { sfxOn = b.dataset.sfx === "on"; store.set("vg-sfx", sfxOn ? "on" : "off"); drawMusic(); }));
+$("#music-vol").addEventListener("click", () => {
+  music.vol = String((Number(music.vol) % 3) + 1); // 작게 → 보통 → 크게 → 작게
+  store.set("vg-music-vol", music.vol);
+  musicLevelNow();
+  drawMusic();
+});
+$("#sfx-toggle").addEventListener("click", () => { sfxOn = !sfxOn; store.set("vg-sfx", sfxOn ? "on" : "off"); drawMusic(); });
+// 화면이 바뀌면 바를 그 화면 머리줄 아래(없으면 맨 위)로. 말하기 화면에 있는 동안은 음악을 멈춘다
+function placePlayer(name) {
+  const scr = document.querySelector(`[data-screen="${name}"]`);
+  if (!scr) return;
+  const top = scr.querySelector(":scope > header.top");
+  if (top) top.after($("#player")); else scr.prepend($("#player"));
+  musicHold("voice", name === "confirm");
+}
+window.addEventListener("screen", (e) => placePlayer(e.detail));
+placePlayer(current() || "intro");
 // 휴대폰은 첫 터치 전에는 소리를 못 낸다 → 첫 터치에 음악 시작 (꺼 두지 않았으면)
 document.addEventListener("pointerdown", () => { if (music.want) musicSync(); }, { once: true });
 // 다른 앱을 보면 멈추고, 돌아오면 이어서
