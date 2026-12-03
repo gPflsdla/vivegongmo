@@ -558,9 +558,21 @@ function renderPrep() {
     el("li", {}, el("b", { class: "inline" }, h.name), ` ${h.from} → `, el("b", { class: "inline" }, h.to), el("small", {}, ` (${h.why.join("·")})`))));
   $("#prep-cautions-wrap").hidden = r.cautions.length === 0;
   $("#prep-cautions").replaceChildren(...r.cautions.map((c) => el("li", {}, c)));
-  const meal = pickItem?.mealPercent || r.mealPercent;
+  let meal = pickItem?.mealPercent || r.mealPercent;
+  let nut = pickItem?.nutrition || r.nutrition || r.source?.nutrition;
+  // 고혈압으로 짠 양념을 줄였으면 나트륨도 줄인 만큼 낮춰 보여 준다 (원래 숫자 그대로면 '줄였어요'와 앞뒤가 안 맞음)
+  const cut = Number(r.sodiumCut) || 0;
+  $("#prep-nutri-note").hidden = true;
+  if (meal && nut?.sodium_mg && cut > 0 && meal.sodium != null) {
+    const before = nut.sodium_mg;
+    const after = Math.max(before * 0.2, before - cut); // 계산이 대략값이라 원래의 20% 아래로는 내리지 않음
+    meal = { ...meal, sodium: Math.round((meal.sodium * after) / before) };
+    nut = { ...nut, sodium_mg: after };
+    $("#prep-nutri-note").textContent = `간을 줄여서 나트륨이 약 ${Math.round(before - after)}mg 줄었어요.`;
+    $("#prep-nutri-note").hidden = false;
+  }
   $("#prep-nutri-wrap").hidden = !meal;
-  if (meal) $("#prep-nutri").replaceChildren(bars(meal, pickItem?.nutrition || r.nutrition || r.source?.nutrition));
+  if (meal) $("#prep-nutri").replaceChildren(bars(meal, nut));
   $("#prep-start").textContent = `요리 시작하기 (${r.steps.length}단계)`;
   $("#prep-source").textContent = r.source
     ? `식품의약품안전처 레시피 ‘${r.source.name}’를 농촌진흥청 안내서 기준으로 바꿨어요.`

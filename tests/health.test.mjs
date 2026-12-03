@@ -132,5 +132,17 @@ repairRecipe(titled, null);
 t("'닭볶음탕 다지기 볶음' → '부드러운 닭볶음탕'", titled.title === "부드러운 닭볶음탕");
 t("'5장 의' → '5장의'", titled.steps[0].text.includes("5장의"));
 
+// 21차: 타이머·불 칸이 글과 맞게 (AI가 한 동작을 두 단계로 나누며 시간을 앞 단계에도 복사)
+const salmon = { title: "x", cautions: [], ingredients: [{ name: "연어", amount: "100g" }], steps: [
+  { text: "찜기에 연어를 올리고 뚜껑을 덮어요.", action: "찌기", heat: "중불", minutes: 10, uses: ["연어"] },
+  { text: "중불에서 10분 동안 쪄요.", action: "찌기", heat: "중불", minutes: 10, uses: ["연어"] },
+  { text: "팬에 부쳐 지단을 만들어요.", action: "굽기", heat: "약불", minutes: 3, uses: [] },
+  { text: "믹서에 넣고 1분 이상 갈아요.", action: "갈기", minutes: 2, uses: [] }] };
+repairRecipe(salmon, null);
+t("'올리고 덮어요'에 붙은 10분·중불은 지움 (다음 단계에 10분)", salmon.steps[0].minutes == null && !salmon.steps[0].heat);
+t("'10분 동안 쪄요'는 그대로", salmon.steps[1].minutes === 10 && salmon.steps[1].heat === "중불");
+t("'부쳐요'는 시간이 글에 없어도 타이머 유지", salmon.steps[2].minutes === 3);
+t("글에 '1분'이면 시간 칸도 1분", salmon.steps[3].minutes === 1);
+
 console.log(bad ? `${bad}개 실패` : "모두 통과");
 process.exit(bad ? 1 : 0);

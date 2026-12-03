@@ -205,3 +205,21 @@ export function capForHealth(recipe, profile = {}, today = []) {
   }
   return shown;
 }
+
+// 줄인 짠 양념으로 1인분 나트륨이 얼마나 줄었는지 (식품성분표 대략값, mg/g). 화면에는 '약'을 붙여 보여 준다
+const NA_PER_G = [
+  [/새우젓|멸치젓|젓갈/, 20], [/소금|천일염|죽염|꽃소금|구운소금/, 390], [/액젓|피시소스/, 7],
+  [/저염\s?간장|저나트륨\s?간장/, 3.5], [/국간장|조선간장/, 7], [/맛간장|간장소스/, 4], [/간장/, 6],
+  [/저염\s?된장/, 2.8], [/된장|청국장/, 4.3], [/쌈장/, 2.6], [/고추장/, 2.4], [/굴소스/, 4.5], [/춘장/, 3.5],
+];
+export function sodiumCut(plan, shown) {
+  let mg = 0;
+  for (const p of plan) {
+    if (!(p.why || []).includes("혈압") && !/혈압/.test(String(p.why))) continue;
+    if (!shown.some((h) => h.name === p.name || h.name.includes(p.name) || p.name.includes(h.name))) continue; // 실제로 줄인 것만
+    const na = NA_PER_G.find(([re]) => re.test(p.name.replace(/\s/g, "")))?.[1];
+    if (!na) continue;
+    mg += (p.remove ? p.from : Math.max(0, p.from - p.to)) * na;
+  }
+  return Math.round(mg);
+}

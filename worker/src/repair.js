@@ -219,6 +219,28 @@ export function repairRecipe(recipe, original) {
     }
   }
 
+  // 6-3) 타이머(시간 칸)와 불 그림(불 칸)이 글과 맞게: AI가 한 동작을 두 단계로 나누면서 시간·불을 앞 단계에도 복사한다
+  //      (연어 찜: 1단계 '찜기에 올리고 뚜껑을 덮어요'에도 10분 → 1단계에서 켜고 2단계에서 또 켜면 20분)
+  {
+    const HEATW = /센불|중불|약불|중약불|불을|불에서|전자레인지|오븐|에어프라이어|밥솥/;
+    const NOTIME = new Set(["담기", "섞기", "간하기", "다지기", "썰기", "갈기", "거르기", "으깨기", "씻기"]);
+    recipe.steps = recipe.steps.map((st, k) => {
+      const mins = [...st.text.matchAll(/(\d+)\s*분/g)].map((m) => Number(m[1]));
+      const next = recipe.steps[k + 1];
+      let out = st;
+      if (st.minutes && !mins.length) {
+        const movedOn = next && new RegExp(`(^|[^\\d])${st.minutes}\\s*분`).test(next.text);
+        if (movedOn || NOTIME.has(st.action) || !/끓|졸|쪄|찌|삶|볶|구워|익혀|데쳐|부쳐|부치|튀겨|데워|불려|담가|식혀|굳혀|두어|재워/.test(st.text)) {
+          out = { ...out, minutes: null };
+          if (out.heat && !HEATW.test(st.text) && (movedOn || NOTIME.has(st.action))) out = { ...out, heat: "" };
+        }
+      } else if (st.minutes && mins.length === 1 && mins[0] !== Number(st.minutes)) {
+        out = { ...out, minutes: mins[0] }; // 글에 적힌 시간이 하나면 그 시간으로
+      }
+      return out;
+    });
+  }
+
   // 7) 물·육수를 여러 단계에 나눠 쓰는데 합이 재료 칸보다 많으면, 재료 칸을 합에 맞춘다
   //    (재료 칸 '물 1종이컵'인데 글에는 1종이컵 + 1/2종이컵 → 장 볼 때·준비할 때 모자람)
   for (const i of recipe.ingredients) {
