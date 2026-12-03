@@ -54,7 +54,10 @@ export function healthPlan(recipe, profile = {}, today = []) {
   const on = new Set([...(profile.conditions || []), ...today]);
   const plan = [];
   const n = servingsOf(recipe);
-  for (const { name, g: whole } of parseGrams(recipe.ingredientsText)) {
+  // 식약처 레시피는 소스 재료를 따로 적어 '간장'이 두 번 나오기도 한다 → 같은 이름은 합쳐서 한 번만 줄인다
+  const merged = new Map();
+  for (const { name, g } of parseGrams(recipe.ingredientsText)) merged.set(name, (merged.get(name) || 0) + g);
+  for (const [name, whole] of merged) {
     const g = round(whole / n); // 1인분 양을 기준으로 줄인다
     if (g < 0.5) continue; // 소금 0.2g처럼 이미 아주 적은 양은 그대로
     const hit = HEALTH_RULES.filter(([key, re]) => on.has(key) && re.test(name));

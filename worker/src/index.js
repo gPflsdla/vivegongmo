@@ -76,7 +76,7 @@ export default {
       cacheKeyTail = `${Number(body.stage)}:${what}:${who}`;
       const cacheKey = `${CACHE_VERSION}:${cacheKeyTail}`;
       const cached = env.CACHE ? await env.CACHE.get(cacheKey, "json").catch(() => null) : null;
-      if (cached) return json({ ...cached, cached: true });
+      if (cached) return json({ ...refresh(cached, recipe, profile, today), cached: true });
 
       if (tooMany(request.headers.get("CF-Connecting-IP") || "?")) {
         return json({ error: "지금 쓰는 분이 많아요. 1분 뒤에 다시 눌러 주세요." }, 429);
@@ -169,9 +169,27 @@ export default {
           const old = await env.CACHE.get(key, "json").catch(() => null);
           if (old) {
             // 예전 결과는 예전 코드로 만든 것이라, 지금 코드로 할 수 있는 다듬기(1인분 상한·단계별 재료·말 실수)를 한 번 더
-            try { if (Array.isArray(old.steps) && old.steps.every((x) => typeof x === "object")) repairRecipe(old, recipe); } catch { /* 그대로 */ }
-            try { spoonOnly(old, old.health); } catch { /* 그대로 */ }
-            return json({ ...old, cached: true, stale: true });
+            return json({ ...refresh(old, recipe, profile, today), cached: true, stale: true });
+          }
+        }
+        // 같은 몸 상태로 바꿔 둔 게 없으면, 몸 상태 없이 바꿔 둔 결과에 '양념 줄이기'(코드 계산)만 적용해 보여 준다.
+        // 단, 소화가 안 되는 날인데 볶기·튀기기처럼 조리법 자체가 맞지 않으면 쓰지 않는다 (양만 줄여서는 안 되므로).
+        const [st, what, who] = cacheKeyTail.split(":");
+        if (who !== "-") {
+          for (const key of [`last:${st}:${what}:-`, ...OLD_VERSIONS.map((v) => `${v}:${st}:${what}:-`)]) {
+            const base = await env.CACHE.get(key, "json").catch(() => null);
+            if (!base || !Array.isArray(base.steps) || !base.steps.every((x) => typeof x === "object")) continue;
+            try {
+              if (methodIssues(base, today, Number(st)).length) break;
+              repairRecipe(base, recipe);
+              const health = applyPlan(base, healthPlan(recipe, profile, today));
+              spoonOnly(base, health);
+              // 실제로 줄인 게 없으면 줄였다고 말하지 않는다
+              base.cautions = [health.length
+                ? "지금은 AI가 바빠서, 몸 상태에 맞춰 양념 양만 줄였어요."
+                : "지금은 AI가 바빠서, 몸 상태를 반영하지 못한 기본 레시피예요.", ...(base.cautions || [])];
+              return json({ ...base, health, cached: true, stale: true, partial: true });
+            } catch { break; }
           }
         }
       }
@@ -179,6 +197,23 @@ export default {
     }
   },
 };
+
+// 저장해 둔 결과를 꺼낼 때: AI는 다시 부르지 않고, 그 뒤에 고친 코드(양 표기·1인분 상한·몸 상태 표)만 한 번 더 적용한다
+function refresh(out, recipe, profile, today) {
+  if (!Array.isArray(out.steps) || !out.steps.every((x) => typeof x === "object")) return out;
+  try {
+    for (const i of out.ingredients || []) {
+      const before = shortAmount(i.amount);
+      i.amount = household(i.name, i.amount); // 괄호 속 무게로 다시 계산
+      swapInSteps(out, i.name, before, shortAmount(i.amount));
+    }
+    repairRecipe(out, recipe);
+    const health = recipe ? applyPlan(out, healthPlan(recipe, profile, today)) : out.health || [];
+    spoonOnly(out, health);
+    out.health = health;
+  } catch { /* 못 다듬으면 그대로 */ }
+  return out;
+}
 
 // 재료 칸·과정 글·몸 상태 표·주의 문구에 남은 "찻숟가락"을 밥숟가락으로
 function spoonOnly(r, health = []) {

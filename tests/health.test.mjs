@@ -2,7 +2,7 @@
 import { healthPlan, applyPlan, parseGrams, servingsOf, enforceServing } from "../worker/src/health.js";
 import { repairRecipe } from "../worker/src/repair.js";
 import { findRecipe } from "../worker/src/recommend.js";
-import { toMl } from "../worker/src/measure.js";
+import { toMl, household } from "../worker/src/measure.js";
 
 let bad = 0;
 const t = (name, ok) => { if (!ok) bad++; console.log(ok ? "통과" : "실패", name); };
@@ -71,6 +71,14 @@ repairRecipe(cap, null);
 t("올리고당 20밥숟가락 → 1밥숟가락, 과정 글도", /^1밥숟가락/.test(cap.ingredients[0].amount) && cap.steps[0].text.includes("올리고당 1밥숟가락"));
 t("기름은 모두 합쳐 1밥숟가락 (올리브유+참기름)", Math.abs(parseFloat(cap.ingredients[1].amount.match(/\(([\d.]+)g/)[1]) + parseFloat(cap.ingredients[2].amount.match(/\(([\d.]+)g/)[1]) - 15) <= 1);
 t("'1.5밥숟가락' → '1과 1/2밥숟가락'", cap.ingredients[3].amount.startsWith("1과 1/2밥숟가락"));
+
+// 9차: 소스에 같은 양념이 또 나오는 레시피(잡채)는 합쳐서 한 번만 줄인다 (두 번 줄여 1/4이 되지 않게)
+const japchae = healthPlan(findRecipe("825"), { conditions: ["hypertension"] }, []);
+t("잡채 고혈압: 간장 2g+소스 1g → 3g을 한 번만 반으로", japchae.filter((p) => p.name === "간장").length === 1 && japchae.find((p) => p.name === "간장").to === 1.5);
+// 아주 적은 간장·기름을 모두 '1/4밥숟가락'(약 4mL)으로 올리지 않는다
+t("간장 1.5g → '1/4밥숟가락의 반'", household("간장", "1.5g").startsWith("1/4밥숟가락의 반"));
+t("참기름 1g → '숟가락 끝에 묻힐 만큼' (애매한 말 '조금' 안 씀)", household("참기름", "1g").startsWith("숟가락 끝에 묻힐 만큼"));
+t("간장 3g은 그대로 1/4밥숟가락", household("간장", "3g").startsWith("1/4밥숟가락 ("));
 
 console.log(bad ? `${bad}개 실패` : "모두 통과");
 process.exit(bad ? 1 : 0);
