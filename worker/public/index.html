@@ -314,15 +314,12 @@
       </section>
     </main>
 
-    <!-- 배경 음악 플레이 바: 화면이 바뀔 때마다 그 화면 맨 위(머리줄 아래)로 옮겨 붙인다 -->
-    <div class="player" id="player" role="group" aria-label="배경 음악">
-      <span class="eq" aria-hidden="true"><i></i><i></i><i></i></span>
-      <span class="player-text"><b>배경 음악</b><small id="music-state">꺼져 있어요</small></span>
-      <button class="pbtn main" id="music-toggle" type="button" aria-label="음악 틀기"><span class="i-play"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l13-7.5z" fill="currentColor"/></svg></span><span class="i-pause"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="4.5" width="4.2" height="15" rx="1.2" fill="currentColor"/><rect x="13.8" y="4.5" width="4.2" height="15" rx="1.2" fill="currentColor"/></svg></span></button>
-      <button class="pbtn" id="music-off" type="button" aria-label="음악 끄기"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="5.5" y="5.5" width="13" height="13" rx="2" fill="currentColor"/></svg></button>
-      <button class="pbtn vol" id="music-vol" type="button" aria-label="음악 소리 크기: 보통"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/><path class="w1" d="M15 9.2a4 4 0 0 1 0 5.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path class="w2" d="M17.6 6.8a7.5 7.5 0 0 1 0 10.4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><small id="music-vol-text">보통</small></button>
-      <button class="pbtn tap" id="sfx-toggle" type="button" aria-pressed="true" aria-label="버튼 누를 때 소리">톡<small id="sfx-text">켬</small></button>
-    </div>
+    <!-- 배경 음악 플레이어: 화면이 바뀔 때마다 그 화면 머리줄 오른쪽(홈은 '내 정보' 왼쪽)으로 옮겨 붙인다 -->
+    <span class="player" id="player" role="group" aria-label="배경 음악">
+      <button class="pbtn main" id="music-toggle" type="button" aria-label="음악 틀기"><svg class="ico i-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l13-7.5z" fill="currentColor"/></svg><svg class="ico i-pause" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="4.5" width="4.2" height="15" rx="1.2" fill="currentColor"/><rect x="13.8" y="4.5" width="4.2" height="15" rx="1.2" fill="currentColor"/></svg></button>
+      <button class="pbtn vol" id="music-vol" type="button" aria-label="소리 크기"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 9.5H7L11.5 5.5v13L7 14.5H3.5z" fill="currentColor"/><path class="w1" d="M14.5 9.2a4 4 0 0 1 0 5.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path class="w2" d="M17 6.8a7.5 7.5 0 0 1 0 10.4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path class="mute" d="M15 9.5l5 5m0-5l-5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><small id="music-vol-text">보통</small></button>
+      <span class="sr-only" id="music-state" aria-live="polite"></span>
+    </span>
     <script type="module" src="/app.js"></script>
   </body>
 </html>

@@ -883,46 +883,73 @@ function musicLevelNow() {
 }
 function musicHold(why, on) { on ? music.holds.add(why) : music.holds.delete(why); musicSync(); }
 function musicDuck(on) { if (music.ducked !== on) { music.ducked = on; musicLevelNow(); } }
-const VOL_NAME = { 1: "작게", 2: "보통", 3: "크게" };
+const VOL_NAME = { 0: "끔", 1: "작게", 2: "보통", 3: "크게" };
+// 스피커 버튼 한 개로: 끔 → 작게 → 보통 → 크게 → 끔. '끔'이면 음악도 버튼 소리도 끄고 다음에도 꺼진 채로
+const volNow = () => (music.want ? music.vol : "0");
 function drawMusic() {
   // 휴대폰은 첫 터치 전엔 소리가 안 난다(오디오가 잠겨 있음) → 그땐 '나오는 중'이라 하지 않는다
   const playing = !!music.src && audio?.state === "running";
   if (audio && !audio.__watched) { audio.__watched = true; audio.addEventListener?.("statechange", drawMusic); }
   const bar = $("#player");
   bar.classList.toggle("on", playing);
-  bar.classList.toggle("off", !music.want);
-  $("#music-state").textContent = playing ? "나오는 중" : music.holds.has("voice") || music.holds.has("listen") ? "말하는 동안 멈춤" : music.want && music.paused ? "잠깐 멈춤" : music.want ? "화면을 누르면 나와요" : "꺼져 있어요";
-  // 재생 중이면 '멈추기', 아니면 '틀기' 한 버튼으로
+  const state = playing ? "음악 나오는 중" : music.holds.has("voice") || music.holds.has("listen") ? "말하는 동안 음악 멈춤" : music.want && music.paused ? "음악 잠깐 멈춤" : music.want ? "화면을 누르면 음악이 나와요" : "음악 꺼짐";
+  $("#music-state").textContent = state;
   const tg = $("#music-toggle");
   tg.classList.toggle("is-playing", !!music.src); // 잠겨 있어도 틀기로 한 상태면 멈추기 버튼
-  tg.setAttribute("aria-label", playing ? "음악 잠깐 멈추기" : "음악 틀기");
-  $("#music-off").disabled = !music.want;
-  $("#music-vol-text").textContent = VOL_NAME[music.vol] || "보통";
-  $("#music-vol").setAttribute("aria-label", `음악 소리 크기: ${VOL_NAME[music.vol] || "보통"} (누르면 바뀜)`);
-  $("#music-vol").dataset.vol = music.vol;
-  $("#sfx-text").textContent = sfxOn ? "켬" : "끔";
-  $("#sfx-toggle").setAttribute("aria-pressed", String(sfxOn));
-  $("#sfx-toggle").setAttribute("aria-label", `버튼 누를 때 소리 ${sfxOn ? "켜짐" : "꺼짐"} (누르면 바뀜)`);
+  tg.setAttribute("aria-label", music.src ? "음악 잠깐 멈추기" : "음악 틀기");
+  tg.title = state;
+  const v = volNow();
+  $("#music-vol-text").textContent = VOL_NAME[v];
+  $("#music-vol").dataset.vol = v;
+  $("#music-vol").setAttribute("aria-label", `소리 ${VOL_NAME[v]} (누르면 바뀌어요)`);
 }
 $("#music-toggle").addEventListener("click", () => {
   if (music.src) music.paused = true;
   else { music.want = true; music.paused = false; store.set("vg-music", "on"); }
   musicSync();
 });
-$("#music-off").addEventListener("click", () => { music.want = false; music.paused = false; store.set("vg-music", "off"); musicSync().then(() => { music.offset = 0; }); });
 $("#music-vol").addEventListener("click", () => {
-  music.vol = String((Number(music.vol) % 3) + 1); // 작게 → 보통 → 크게 → 작게
-  store.set("vg-music-vol", music.vol);
-  musicLevelNow();
+  const next = (Number(volNow()) + 1) % 4;
+  if (next === 0) {
+    music.want = false; music.paused = false; sfxOn = false;
+    store.set("vg-music", "off"); store.set("vg-sfx", "off");
+    musicSync().then(() => { music.offset = 0; });
+  } else {
+    if (!music.want) { music.want = true; music.paused = false; sfxOn = true; store.set("vg-music", "on"); store.set("vg-sfx", "on"); }
+    music.vol = String(next);
+    store.set("vg-music-vol", music.vol);
+    musicLevelNow();
+    musicSync();
+  }
   drawMusic();
 });
-$("#sfx-toggle").addEventListener("click", () => { sfxOn = !sfxOn; store.set("vg-sfx", sfxOn ? "on" : "off"); drawMusic(); });
-// 화면이 바뀌면 바를 그 화면 머리줄 아래(없으면 맨 위)로. 말하기 화면에 있는 동안은 음악을 멈춘다
+// 화면이 바뀌면 플레이어를 그 화면 머리줄 오른쪽으로 (홈은 '내 정보' 왼쪽). 머리줄이 없는 화면은 숨김.
+// 말하기 화면에 있는 동안은 음악을 멈춘다
+const NO_PLAYER = new Set(["intro", "setup", "wait", "error", "done"]);
 function placePlayer(name) {
   const scr = document.querySelector(`[data-screen="${name}"]`);
+  const p = $("#player");
   if (!scr) return;
-  const top = scr.querySelector(":scope > header.top");
-  if (top) top.after($("#player")); else scr.prepend($("#player"));
+  // '처음으로'·'다시 말하기'·'돌아가기' 버튼만 있는 화면은 그 버튼과 같은 줄로 묶어 머리줄을 만든다
+  let top = scr.querySelector(":scope > header.top");
+  if (!top && scr.firstElementChild?.matches("button.back")) {
+    top = document.createElement("header");
+    top.className = "top";
+    const back = scr.firstElementChild;
+    scr.insertBefore(top, back);
+    top.append(back);
+  }
+  if (!top && name === "prep") {
+    top = document.createElement("header");
+    top.className = "top only-right";
+    scr.prepend(top);
+  }
+  p.hidden = NO_PLAYER.has(name) || !top;
+  if (top) {
+    let right = top.querySelector(".top-right");
+    if (!right) { right = document.createElement("span"); right.className = "top-right"; top.append(right); }
+    right.prepend(p);
+  }
   musicHold("voice", name === "confirm");
 }
 window.addEventListener("screen", (e) => placePlayer(e.detail));
