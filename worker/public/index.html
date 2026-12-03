@@ -36,7 +36,7 @@
       <section class="screen intro" data-screen="intro" hidden>
         <header class="top">
           <a href="/" class="logo-link" data-home-logo aria-label="이로운 밥상 처음 화면으로"><img class="logo" src="/icons/logo.svg" alt="이로운 밥상" width="151" height="40" /></a>
-          <span class="hand">오늘도 맛있게!</span>
+          <span class="top-right"><span class="hand">오늘도 맛있게!</span><button class="music-btn" data-music type="button" aria-label="배경 음악 조절" aria-haspopup="dialog"><span class="eq" aria-hidden="true"><i></i><i></i><i></i></span><span class="note" aria-hidden="true">♪</span></button></span>
         </header>
         <div class="hero art-box mint">
           <div class="art" data-mood="happy" data-size="big"></div>
@@ -94,7 +94,7 @@
       <section class="screen" data-screen="home" hidden>
         <header class="top">
           <a href="/" class="logo-link" data-home-logo aria-label="이로운 밥상 처음 화면으로"><img class="logo" src="/icons/logo.svg" alt="이로운 밥상" width="151" height="40" /></a>
-          <button class="pill" id="stage-badge">내 정보 ›</button>
+          <span class="top-right"><button class="music-btn" data-music type="button" aria-label="배경 음악 조절" aria-haspopup="dialog"><span class="eq" aria-hidden="true"><i></i><i></i><i></i></span><span class="note" aria-hidden="true">♪</span></button><button class="pill" id="stage-badge">내 정보 ›</button></span>
         </header>
         <span class="hello"><span id="hello">좋은 아침이에요</span><i class="sun"></i></span>
         <h1 class="title deco-r">오늘은 뭘 드실까요?</h1>
@@ -237,7 +237,7 @@
       <section class="screen" data-screen="cook" hidden>
         <header class="top">
           <button class="back plain" id="cook-stop">그만하기</button>
-          <span class="sub small" id="cook-title"></span>
+          <span class="top-right"><span class="sub small" id="cook-title"></span><button class="music-btn" data-music type="button" aria-label="배경 음악 조절" aria-haspopup="dialog"><span class="eq" aria-hidden="true"><i></i><i></i><i></i></span><span class="note" aria-hidden="true">♪</span></button></span>
         </header>
         <p class="step-count"><b id="cook-now">1</b><span id="cook-total">/ 7단계</span></p>
         <div class="progress" id="cook-progress"></div>
@@ -313,6 +313,30 @@
         <button class="btn outline" data-go="home">처음으로</button>
       </section>
     </main>
+
+    <!-- 배경 음악·효과음 조절 -->
+    <dialog class="sheet" id="music-sheet" aria-labelledby="music-title">
+      <h2 id="music-title">배경 음악</h2>
+      <p class="sub" id="music-state">꺼져 있어요</p>
+      <div class="music-actions">
+        <button class="btn primary" id="music-play" type="button">▶ 틀기</button>
+        <button class="btn outline" id="music-pause" type="button">⏸ 잠깐 멈추기</button>
+        <button class="btn outline" id="music-off" type="button">■ 끄기</button>
+      </div>
+      <h3>음악 소리 크기</h3>
+      <div class="chips" id="music-vol">
+        <button class="chip" type="button" data-vol="1">작게</button>
+        <button class="chip" type="button" data-vol="2">보통</button>
+        <button class="chip" type="button" data-vol="3">크게</button>
+      </div>
+      <h3>버튼 누를 때 소리</h3>
+      <div class="chips" id="sfx-chips">
+        <button class="chip" type="button" data-sfx="on">켜기</button>
+        <button class="chip" type="button" data-sfx="off">끄기</button>
+      </div>
+      <p class="fine">말하기를 듣는 동안에는 음악이 잠깐 멈추고, 읽어 줄 때는 작아져요.</p>
+      <button class="btn big" id="music-close" type="button">닫기</button>
+    </dialog>
     <script type="module" src="/app.js"></script>
   </body>
 </html>

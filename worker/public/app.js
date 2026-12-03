@@ -4,6 +4,7 @@
 import { dishIcon, ingIcon, iconUrl } from "/food-icons.js";
 
 const $ = (sel) => document.querySelector(sel);
+const $$ = (sel) => [...document.querySelectorAll(sel)];
 
 // ---------- 상태 ----------
 const STAGES = [
@@ -310,10 +311,12 @@ function startListening(mode, append = false) {
     if (ev.results[ev.results.length - 1].isFinal) finalText = t;
   };
   recog.onerror = (ev) => {
+    musicHold("listen", false);
     $("#listen-visual").classList.remove("on");
     $("#confirm-title").textContent = ev.error === "not-allowed" ? "마이크를 쓸 수 있게 허용해 주세요" : "잘 못 들었어요. 다시 말씀해 주세요";
   };
   recog.onend = () => {
+    musicHold("listen", false);
     $("#listen-visual").classList.remove("on");
     if (!finalText.trim()) {
       if (!$("#confirm-quote").textContent) $("#confirm-title").textContent = "잘 못 들었어요. 다시 말씀해 주세요";
@@ -322,7 +325,8 @@ function startListening(mode, append = false) {
     if (append) addWords(finalText.trim());
     else previewWords(mode, finalText.trim());
   };
-  recog.start();
+  musicHold("listen", true); // 음악 소리가 마이크에 들어가 말을 잘못 알아듣지 않게
+  try { recog.start(); } catch { musicHold("listen", false); }
 }
 $("#confirm-retry").addEventListener("click", () => startListening(state.mode));
 $("#confirm-add-say").addEventListener("click", () => startListening("ingredients", true));
@@ -806,6 +810,129 @@ function chime(kind) {
 }
 document.addEventListener("pointerdown", unlockAudio, { once: true });
 
+// ---------- 배경 음악 · 버튼 소리 ----------
+// 음악은 이 앱을 위해 직접 합성한 곡(scripts/make-bgm.py)이라 저작권 문제가 없다.
+// <audio>가 아니라 Web Audio로 트는 이유: 아이폰은 <audio> 소리 크기를 코드로 못 바꾸고, 반복할 때 끊김이 생긴다.
+const LOOP = 53.3333; // 곡 길이(초): 72BPM 16마디
+const VOLS = { 1: 0.16, 2: 0.3, 3: 0.48 };
+const music = {
+  buf: null, loading: null, src: null, gain: null, startAt: 0, offset: 0, loopStart: 0,
+  want: store.get("vg-music", "on") === "on", // 사용자가 '끄기'를 누르면 다음에 와도 안 튼다
+  paused: false,                               // '잠깐 멈추기' (이번에만)
+  holds: new Set(),                            // 말하기 듣는 중 · 다른 앱 보는 중
+  ducked: false,                               // 읽어 주는 중이면 작게
+  vol: store.get("vg-music-vol", "2"),
+};
+let sfxOn = store.get("vg-sfx", "on") === "on";
+function musicLevel() { return (VOLS[music.vol] || VOLS[2]) * (music.ducked ? 0.35 : 1); }
+async function musicLoad() {
+  if (music.buf) return music.buf;
+  if (!music.loading) {
+    music.loading = fetch("/sounds/bgm.mp3").then((r) => r.arrayBuffer())
+      .then((data) => new Promise((ok, bad) => audio.decodeAudioData(data, ok, bad)))
+      .then((buf) => {
+        // mp3는 앞뒤에 아주 짧은 빈 소리가 붙는다. 기기가 안 지웠으면 앞쪽(보통 1105샘플)을 건너뛰고 곡 길이만 반복
+        const extra = buf.duration - LOOP;
+        music.loopStart = extra > 0.005 ? Math.min(extra, 1105 / 44100) : 0;
+        music.buf = buf;
+        return buf;
+      })
+      .catch(() => { music.loading = null; return null; });
+  }
+  return music.loading;
+}
+async function musicSync() {
+  const should = music.want && !music.paused && music.holds.size === 0;
+  if (should && !music.src) {
+    unlockAudio();
+    if (!audio) return;
+    const buf = await musicLoad();
+    if (!buf || music.src || !(music.want && !music.paused && music.holds.size === 0)) return drawMusic();
+    music.gain = music.gain || audio.createGain();
+    music.gain.connect(audio.destination);
+    const src = audio.createBufferSource();
+    src.buffer = buf;
+    src.loop = true;
+    src.loopStart = music.loopStart;
+    src.loopEnd = Math.min(buf.duration, music.loopStart + LOOP);
+    src.connect(music.gain);
+    const now = audio.currentTime;
+    music.gain.gain.cancelScheduledValues(now);
+    music.gain.gain.setValueAtTime(0.0001, now);
+    music.gain.gain.linearRampToValueAtTime(musicLevel(), now + 1.2); // 천천히 커지게
+    src.start(now, music.loopStart + music.offset);
+    music.startAt = now - music.offset;
+    music.src = src;
+  } else if (!should && music.src) {
+    const now = audio.currentTime;
+    music.offset = (now - music.startAt) % LOOP;
+    music.gain.gain.cancelScheduledValues(now);
+    music.gain.gain.setValueAtTime(music.gain.gain.value, now);
+    music.gain.gain.linearRampToValueAtTime(0.0001, now + 0.3);
+    music.src.stop(now + 0.32);
+    music.src = null;
+  }
+  drawMusic();
+}
+function musicLevelNow() {
+  if (!music.src || !audio) return;
+  const now = audio.currentTime;
+  music.gain.gain.cancelScheduledValues(now);
+  music.gain.gain.setTargetAtTime(musicLevel(), now, 0.15);
+}
+function musicHold(why, on) { on ? music.holds.add(why) : music.holds.delete(why); musicSync(); }
+function musicDuck(on) { if (music.ducked !== on) { music.ducked = on; musicLevelNow(); } }
+function drawMusic() {
+  const playing = !!music.src;
+  $$("[data-music]").forEach((b) => {
+    b.classList.toggle("on", playing);
+    b.setAttribute("aria-label", playing ? "배경 음악 나오는 중 · 조절하기" : "배경 음악 조절");
+  });
+  $("#music-state").textContent = playing ? "지금 음악이 나오고 있어요" : music.want && music.paused ? "잠깐 멈췄어요" : music.want ? "곧 나와요" : "꺼져 있어요";
+  $("#music-play").disabled = playing;
+  $("#music-pause").disabled = !playing;
+  $("#music-off").disabled = !music.want;
+  $$("#music-vol [data-vol]").forEach((b) => { const on = b.dataset.vol === music.vol; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); });
+  $$("#sfx-chips [data-sfx]").forEach((b) => { const on = (b.dataset.sfx === "on") === sfxOn; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); });
+}
+$$("[data-music]").forEach((b) => b.addEventListener("click", () => { drawMusic(); $("#music-sheet").showModal?.(); }));
+$("#music-close").addEventListener("click", () => $("#music-sheet").close());
+$("#music-sheet").addEventListener("click", (e) => { if (e.target === e.currentTarget) e.currentTarget.close(); }); // 바깥 누르면 닫기
+$("#music-play").addEventListener("click", () => { music.want = true; music.paused = false; store.set("vg-music", "on"); musicSync(); });
+$("#music-pause").addEventListener("click", () => { music.paused = true; musicSync(); });
+$("#music-off").addEventListener("click", () => { music.want = false; music.paused = false; store.set("vg-music", "off"); musicSync().then(() => { music.offset = 0; }); });
+$$("#music-vol [data-vol]").forEach((b) => b.addEventListener("click", () => { music.vol = b.dataset.vol; store.set("vg-music-vol", music.vol); musicLevelNow(); drawMusic(); }));
+$$("#sfx-chips [data-sfx]").forEach((b) => b.addEventListener("click", () => { sfxOn = b.dataset.sfx === "on"; store.set("vg-sfx", sfxOn ? "on" : "off"); drawMusic(); }));
+// 휴대폰은 첫 터치 전에는 소리를 못 낸다 → 첫 터치에 음악 시작 (꺼 두지 않았으면)
+document.addEventListener("pointerdown", () => { if (music.want) musicSync(); }, { once: true });
+// 다른 앱을 보면 멈추고, 돌아오면 이어서
+document.addEventListener("visibilitychange", () => musicHold("hidden", document.visibilityState !== "visible"));
+
+// 버튼 소리: 짧고 작은 '톡' (귀에 거슬리지 않게 낮은 음에서 살짝 내려감)
+function tap(kind = "tap") {
+  if (!sfxOn) return;
+  unlockAudio();
+  if (!audio) return;
+  const t = audio.currentTime + 0.005;
+  const o = audio.createOscillator();
+  const g = audio.createGain();
+  o.type = "sine";
+  o.frequency.setValueAtTime(kind === "go" ? 740 : 620, t);
+  o.frequency.exponentialRampToValueAtTime(kind === "go" ? 988 : 480, t + 0.08);
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(0.09, t + 0.008);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.14);
+  o.connect(g).connect(audio.destination);
+  o.start(t);
+  o.stop(t + 0.16);
+}
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("button, a.logo-link, .rec, [role=button]");
+  if (!b || b.disabled) return;
+  if (b.id === "say-food" || b.id === "say-ing" || b.id === "confirm-retry" || b.id === "confirm-add-say") return; // 말하기 직전엔 소리 내지 않음 (마이크에 들어감)
+  tap(b.classList.contains("primary") ? "go" : "tap");
+}, true);
+
 // ---------- 6b. 완성 ----------
 function openDone() {
   closeCook();
@@ -857,17 +984,20 @@ function speak(text) {
   // 멈춘 바로 뒤에 말하면 첫 말이 묻히는 휴대폰이 있어 아주 잠깐 쉬고 시작
   setTimeout(() => {
     if (my !== speakToken) return; // 그 사이 '그만'을 눌렀거나 다른 말을 시작했으면 읽지 않음
-    for (const p of parts) {
+    musicDuck(true);
+    parts.forEach((p, k) => {
       const u = new SpeechSynthesisUtterance(p);
+      if (k === parts.length - 1) { u.onend = () => { if (my === speakToken) musicDuck(false); }; u.onerror = u.onend; }
       u.lang = "ko-KR";
       if (koVoice) u.voice = koVoice; // 한국어 목소리가 있으면 그걸로 (영어 목소리로 읽는 것 막기)
       u.rate = 0.9;
       speechSynthesis.speak(u);
-    }
+    });
   }, 60);
 }
 function stopSpeaking() {
   speakToken++;
+  musicDuck(false);
   if ("speechSynthesis" in window) speechSynthesis.cancel();
 }
 

@@ -438,3 +438,35 @@ h2 small { font-weight: 500; color: var(--sub); font-size: 15px; margin-left: 6p
 .menu-name { font-size: 16px; line-height: 1.3; text-align: center; word-break: keep-all; }
 .menu-sub { display: block; font-weight: 500; font-size: 13.5px; color: var(--sub); text-align: center; margin-top: -4px; }
 #intro-reset { margin-top: -4px; }
+
+/* ---------- 배경 음악 버튼 · 조절 창 ---------- */
+.top-right { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+.music-btn {
+  width: 44px; height: 44px; flex: none; border-radius: 50%; border: 1.5px solid var(--line); background: #fff;
+  box-shadow: var(--shadow); display: inline-grid; place-items: center; color: var(--ink); font: 700 20px/1 var(--body); cursor: pointer;
+}
+.music-btn:active { transform: translateY(1px); }
+.music-btn .eq { display: none; gap: 3px; align-items: flex-end; height: 16px; }
+.music-btn .eq i { width: 3px; background: var(--accent); border-radius: 2px; height: 6px; animation: eq 1.1s ease-in-out infinite; }
+.music-btn .eq i:nth-child(2) { animation-delay: -0.35s; }
+.music-btn .eq i:nth-child(3) { animation-delay: -0.7s; }
+.music-btn.on { border-color: var(--accent); background: var(--tint); }
+.music-btn.on .eq { display: inline-flex; }
+.music-btn.on .note { display: none; }
+@keyframes eq { 0%, 100% { height: 5px; } 50% { height: 16px; } }
+@media (prefers-reduced-motion: reduce) { .music-btn .eq i { animation: none; height: 10px; } }
+
+.sheet {
+  width: min(440px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); border: 0; border-radius: var(--radius);
+  padding: 24px 22px 20px; box-shadow: 0 20px 60px rgba(35, 36, 35, 0.25); color: var(--ink); font-family: var(--body);
+}
+.sheet::backdrop { background: rgba(35, 36, 35, 0.35); }
+.sheet h2 { font-family: var(--title); font-size: 26px; margin: 0 0 4px; }
+.sheet h3 { font-size: 18px; margin: 20px 0 10px; }
+.sheet .sub { font-size: 18px; margin: 0 0 16px; }
+.music-actions { display: grid; gap: 10px; }
+.music-actions .btn { width: 100%; font-size: 19px; min-height: 56px; }
+.music-actions .btn:disabled { opacity: 0.45; box-shadow: none; }
+.sheet .chips .chip { min-height: 48px; font-size: 18px; }
+.sheet .fine { margin: 18px 0 14px; }
+.sheet #music-close { width: 100%; }
