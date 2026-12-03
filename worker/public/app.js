@@ -27,7 +27,7 @@ const CONDS = [
   ["dyslipidemia", "고지혈증", "cond_고지혈증", "butter"],
   ["none", "없어요", "cond_없어요", "mint"],
 ];
-const TODAYS = [["ok", "괜찮아요"], ["indigestion", "소화가 안 돼요"], ["sleep", "잠을 못 잤어요"]];
+const TODAYS = [["ok", "괜찮아요"], ["indigestion", "소화 안 돼요"], ["sleep", "잠 못 잤어요"]];
 const MENUS = [["된장찌개", "butter"], ["계란찜", "peach"], ["시금치나물", "mint"]];
 const TILE_COLORS = ["mint", "peach", "butter", "sky", "pink"];
 const TIPS = [
