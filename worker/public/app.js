@@ -37,8 +37,15 @@ const store = {
 
 const state = {
   profile: (() => { // { stage, age, sex, conditions[] }
+    // 저장된 값이 깨졌거나 예전 형식이면 앱이 빈 화면으로 멈추므로, 고칠 수 있는 건 고치고 안 되면 처음 설정부터
     const p = store.get("vg-profile", null);
-    if (p && p.age === "75+") p.age = "75-84"; // 나이대를 넷으로 나누기 전에 저장한 값
+    if (!p || typeof p !== "object" || ![1, 2, 3].includes(Number(p.stage))) return null;
+    p.stage = Number(p.stage);
+    if (p.age === "75+") p.age = "75-84"; // 나이대를 넷으로 나누기 전에 저장한 값
+    if (!AGES.some(([k]) => k === p.age)) p.age = null;
+    if (!SEXES.some(([k]) => k === p.sex)) p.sex = null;
+    const conds = Array.isArray(p.conditions) ? p.conditions : typeof p.conditions === "string" ? [p.conditions] : [];
+    p.conditions = conds.filter((c) => CONDS.some(([k]) => k === c));
     return p;
   })(),
   draft: null,
@@ -571,6 +578,13 @@ $("#prep-back").addEventListener("click", prepBack);
 const MY_KEY = "vg-my-recipes";
 const MY_MAX = 30;
 const myKey = (r) => `${r.stage}:${r.source?.id || r.title}`;
+// 저장된 레시피 목록이 깨졌으면(글자가 아니거나 단계가 빠진 것) 걸러서 다시 저장
+{
+  const raw = store.get(MY_KEY, []);
+  const ok = (Array.isArray(raw) ? raw : []).filter((x) => x && x.recipe && typeof x.recipe.title === "string"
+    && Array.isArray(x.recipe.steps) && x.recipe.steps.length && Array.isArray(x.recipe.ingredients));
+  if (!Array.isArray(raw) || ok.length !== raw.length) store.set(MY_KEY, ok);
+}
 function saveMine(r) {
   const pickItem = state.items?.find((i) => r.source && i.id === r.source.id);
   const saved = { ...r, mealPercent: pickItem?.mealPercent || r.mealPercent || null, known: pickItem?.allIngredients || r.known || null };
