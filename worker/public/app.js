@@ -5,6 +5,8 @@ import { dishIcon, ingIcon, iconUrl } from "/food-icons.js";
 
 const $ = (sel) => document.querySelector(sel);
 const $$ = (sel) => [...document.querySelectorAll(sel)];
+// 예전 결과에 남은 "으깰 수 있어요" 말투 → "으깨 먹어요"
+const direct = (t) => String(t).replace(/씹을 수 있어요/g, "씹어 먹어요").replace(/으깰 수 있어요/g, "으깨 먹어요");
 
 // ---------- 상태 ----------
 const STAGES = [
@@ -39,6 +41,23 @@ const store = {
   get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* 저장 못 해도 이번엔 계속 쓴다 */ } },
 };
+
+// 글자 크기: 이 폰에 기억 (보통 1 · 크게 1.15 · 아주 크게 1.3)
+const FS_KEY = "vg-font";
+function setFont(v, save) {
+  const ok = ["1", "1.15", "1.3"].includes(String(v)) ? String(v) : "1";
+  document.documentElement.style.setProperty("--fs", ok);
+  $$("#fs-btns button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.fs === ok)));
+  if (save) store.set(FS_KEY, ok);
+  const t = $("#intro-fs-text");
+  if (t) t.textContent = ok === "1" ? "글자 크게 보기" : ok === "1.15" ? "글자 더 크게 보기" : "글자 보통으로";
+}
+setFont(store.get(FS_KEY, "1"), false);
+$$("#fs-btns button").forEach((b) => b.addEventListener("click", () => setFont(b.dataset.fs, true)));
+$("#intro-fs").addEventListener("click", () => {
+  const now = String(store.get(FS_KEY, "1"));
+  setFont(now === "1" ? "1.15" : now === "1.15" ? "1.3" : "1", true);
+});
 
 const state = {
   profile: (() => { // { stage, age, sex, conditions[] }
@@ -262,7 +281,7 @@ function renderToday() {
 function renderMe() {
   const p = state.profile;
   const st = STAGES.find((s) => s.no === p.stage);
-  $("#me-stage-ic").replaceChildren(img(`stage_${p.stage}`));
+  $("#me-stage-ic").replaceChildren(img(`mouth_${p.stage}`));
   $("#me-stage").textContent = st.label;
   $("#me-age").textContent = `${p.birth ? `${p.birth}년생` : AGES.find((a) => a[0] === p.age)?.[1] ?? "-"} · ${SEXES.find((x) => x[0] === p.sex)?.[1] ?? "-"}`;
   const conds = CONDS.filter((c) => p.conditions.includes(c[0]));
@@ -555,7 +574,7 @@ function renderPrep() {
   const r = state.recipe;
   const hero = document.querySelector(".prep-hero .art");
   hero.replaceChildren(img(r.icon, r.title));
-  $("#prep-stage").textContent = `${r.stage}단계 · ${r.stageLabel}`;
+  $("#prep-stage").textContent = `${r.stage}단계 · ${direct(r.stageLabel || "")}`;
   $("#prep-title").textContent = r.title;
   $("#prep-summary").textContent = r.summary;
   // 카드에서 본 재료와 같게 보이도록 주재료와 양념·물을 나눈다.
@@ -701,7 +720,7 @@ function openMy() {
         el("span", { class: `art-box ${TILE_COLORS[k % TILE_COLORS.length]} my-art` }, el("span", { class: "art" }, img(x.recipe.icon || dishIcon(x.recipe.title)))),
         el("span", { class: "my-txt" },
           el("b", {}, x.recipe.title),
-          el("small", {}, `${x.recipe.stage}단계 · ${x.recipe.stageLabel || ""}`),
+          el("small", {}, `${x.recipe.stage}단계 · ${direct(x.recipe.stageLabel || "")}`),
           el("small", {}, `${whenText(x.at)} · ${x.cooked ? "다 만들었어요" : "바꿔 두었어요"}`))),
       el("button", { type: "button", class: "my-del", "aria-label": `${x.recipe.title} 지우기`, onclick: () => {
         store.set(MY_KEY, store.get(MY_KEY, []).filter((y) => myKey(y.recipe) !== myKey(x.recipe)));

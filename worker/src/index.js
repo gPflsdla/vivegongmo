@@ -207,6 +207,7 @@ export default {
 function refresh(out, recipe, profile, today) {
   if (!Array.isArray(out.steps) || !out.steps.every((x) => typeof x === "object")) return out;
   try {
+    if (STAGES[out.stage]) out.stageLabel = STAGES[out.stage].label; // 예전 말투('으깰 수 있어요')로 저장된 결과
     for (const i of out.ingredients || []) {
       const before = shortAmount(i.amount);
       i.amount = household(i.name, i.amount); // 괄호 속 무게로 다시 계산
