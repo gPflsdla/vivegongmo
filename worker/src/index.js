@@ -221,6 +221,11 @@ function refresh(out, recipe, profile, today) {
       const before = shortAmount(i.amount);
       i.amount = household(i.name, i.amount); // 괄호 속 무게로 다시 계산
       swapInSteps(out, i.name, before, shortAmount(i.amount));
+      // 예전에 저장된 '손바닥 크기 1장의 연어를'(재료 칸은 '2토막')처럼 이름 앞 양이 재료 칸과 다르면 맞춘다
+      const now = shortAmount(i.amount);
+      const esc = i.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const re = new RegExp(`((?:손바닥 크기|주사위 크기(?:\\(\\d+cm\\))?|동전 모양으로 썬)?\\s*\\d[\\d/과와 ]*(?:장|토막|개|조각|줌|마리|쪽|종이컵|밥숟가락))의 ${esc}(?=[을를이가은는과와도\\s])`, "g");
+      out.steps = out.steps.map((st) => ({ ...st, text: st.text.replace(re, (m, amt) => (amt.trim() === now ? m : `${now}의 ${i.name}`)) }));
     }
     repairRecipe(out, recipe);
     // 저장된 뒤에 새로 생긴 안전 검사(김·질긴 해산물·수제비 반죽)도 주의 문구로
