@@ -94,7 +94,10 @@ export function swapInSteps(recipe, name, oldShort, newShort) {
   recipe.steps = recipe.steps.map((s) => {
     // 한 모양만 바꾼다 (바꾼 글을 짧은 모양으로 또 바꾸면 양이 두 번 붙음)
     const o = olds.find((x) => s.text.includes(`${name} ${x}`));
-    return o ? { ...s, text: s.text.split(`${name} ${o}`).join(`${name} ${newShort}`) } : s;
+    if (o) return { ...s, text: s.text.split(`${name} ${o}`).join(`${name} ${newShort}`) };
+    // "손바닥 크기 1장의 연어를"처럼 양이 이름 앞에 오는 글 (연어 양을 '2토막'으로 바꿨는데 글엔 '손바닥 크기 1장'이 남던 것)
+    const r = olds.find((x) => s.text.includes(`${x}의 ${name}`));
+    return r ? { ...s, text: s.text.split(`${r}의 ${name}`).join(`${newShort}의 ${name}`) } : s;
   });
 }
 

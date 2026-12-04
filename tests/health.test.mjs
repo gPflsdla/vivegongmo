@@ -187,5 +187,9 @@ t("제목 끝 단계 설명 떼기", sal.title === "닭가슴살샐러드");
 t("데치는 소금물 + 드레싱 소금 1/3밥숟가락 → 3g까지", /\(3g\)/.test(sal.ingredients[0].amount));
 t("'밥주자로' → '주걱으로'", (() => { const r = { title: "x", summary: "", cautions: [], ingredients: [], steps: [{ text: "밥주자로 섞어요.", uses: [] }] }; repairRecipe(r, null); return r.steps[0].text === "주걱으로 섞어요."; })());
 t("반올림해서 같은 양이면 '줄였어요'에 안 넣음", !capForHealth({ ingredients: [{ name: "고추장", amount: "1/2밥숟가락 (9g)" }], steps: [] }, { conditions: [] }, ["indigestion"]).some((h) => h.from === h.to));
+// 27차
+t("'손바닥 크기 1장의 연어' → 바뀐 양으로", (() => { const q = { steps: [{ text: "손바닥 크기 1장의 연어를 썰어요." }] }; swapInSteps(q, "연어", "손바닥 크기 1장", "2토막"); return q.steps[0].text === "2토막의 연어를 썰어요."; })());
+t("볶으며 전분을 뿌려 → 물에 풀어 조금씩", (() => { const r = { title: "x", summary: "", cautions: [], ingredients: [], steps: [{ text: "전분가루를 뿌려가며 중약불에서 3분 볶아요.", heat: "중약불", uses: [] }] }; repairRecipe(r, null); return r.steps[0].text.includes("찬물에 풀어 조금씩 넣어 가며"); })());
+t("'갈은 것' → '간 것'", (() => { const r = { title: "x", summary: "", cautions: [], ingredients: [], steps: [{ text: "갈은 것을 담아요.", uses: [] }] }; repairRecipe(r, null); return r.steps[0].text === "간 것을 담아요."; })());
 console.log(bad ? `${bad}개 실패` : "모두 통과");
 process.exit(bad ? 1 : 0);

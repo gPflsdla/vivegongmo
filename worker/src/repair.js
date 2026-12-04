@@ -27,6 +27,7 @@ export function repairRecipe(recipe, original) {
     // 예전 양 바꾸기에서 남은 꼬리: "동전 모양으로 썬 6조각(2cm) 4조각" → "동전 모양으로 썬 6조각"
     .replace(/(\d+(?:\/\d+)?(?:조각|장|개|토막))\(\d+(?:\.\d+)?cm\)\s*\d+(?:\/\d+)?조각/g, "$1")
     .replace(/밥주자로/g, "주걱으로").replace(/밥주자/g, "주걱")
+    .replace(/갈은 (것|재료|고기|죽|팥|콩)/g, "간 $1") // '갈은 것' → '간 것'
     .replace(/([어아해워])여([.!,\s]|$)/g, "$1요$2")
     .replace(/(물|육수|국물|소스)(을|를) 부고/g, "$1$2 붓고")
     .replace(/(\d(?:종이컵|밥숟가락|꼬집|개|모|줌|장|쪽|조각|토막|대|마리|가닥|공기))\s+(을|를|에|으로|로|과|와|이|가|은|는|도|만|의)(?=[\s,.]|$)/g, "$1$2") // "1/4종이컵 에" → "1/4종이컵에"
@@ -62,11 +63,11 @@ export function repairRecipe(recipe, original) {
   for (const st of recipe.steps) {
     const hot = st.heat || /끓|볶|졸|약불|중불|센불/.test(st.text);
     if (!hot || /풀어|개어|녹여|녹인|섞어 둔|전분물|녹말물|갈아 둔|간 재료|갈은/.test(st.text)) continue;
-    st.text = st.text.replace(/(전분가루|감자전분|옥수수전분|전분|녹말가루|녹말)((?:\s*[\d/]+(?:\s*[과와]\s*[\d/]+)?\s*(?:밥숟가락|찻숟가락))?)(을|를)\s*(넣고|넣어|넣은 뒤)/, "$1$2$3 같은 양의 찬물에 풀어 $4");
+    st.text = st.text.replace(/(전분가루|감자전분|옥수수전분|전분|녹말가루|녹말)((?:\s*[\d/]+(?:\s*[과와]\s*[\d/]+)?\s*(?:밥숟가락|찻숟가락))?)(을|를)\s*(넣고|넣어|넣은 뒤|뿌려 ?가며|뿌리고|뿌려)/, (m, a, b, c, d) => `${a}${b}${c} 같은 양의 찬물에 풀어 ${/뿌려 ?가며/.test(d) ? "조금씩 넣어 가며" : /뿌/.test(d) ? "넣고" : d}`);
   }
   recipe.cautions = (recipe.cautions || []).map(fix);
   // AI가 우리 지시문을 그대로 옮겨 적은 줄은 뺀다 (계란말이 무스: '설명과 주의할 때는 … 단계 표현만 써요')
-  recipe.cautions = recipe.cautions.filter((c) => !/표현만\s*써|단계 표현|설명과 주의|uses|JSON|지시|규칙대로/.test(c));
+  recipe.cautions = recipe.cautions.filter((c) => !/표현만\s*써|단계 표현|설명과 주의|uses|JSON|지시|규칙대로|먹어요 단계에 맞춰/.test(c));
 
   for (const i of recipe.ingredients) i.prep = fix(i.prep || "");
   // 양 칸에 이름이 또 들어간 것: "대파" + "대파 1대" → 화면에 '대파 대파 1대'
