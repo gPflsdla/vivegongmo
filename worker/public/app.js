@@ -795,7 +795,10 @@ function renderStep() {
   }));
   $("#cook-prev").disabled = i === 0;
   $("#cook-next").textContent = i === steps.length - 1 ? "다 했어요" : "다음";
-  $("#cook-voice").textContent = state.voice ? "읽어 주는 중 · 끄기" : "읽어 주기 켜기";
+  // 아래 막대에 들어가서 짧게: 켜짐 '읽는 중' / 꺼짐 '읽기' (화면 읽기용 이름은 길게)
+  $("#cook-voice").textContent = state.voice ? "읽는 중" : "읽기";
+  $("#cook-voice").setAttribute("aria-label", state.voice ? "읽어 주는 중, 누르면 꺼요" : "읽어 주기 켜기");
+  $("#cook-voice").classList.toggle("on", !!state.voice);
   setupTimer(st.minutes);
   if (state.voice) speak(st.text);
 }

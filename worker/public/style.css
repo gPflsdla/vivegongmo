@@ -547,3 +547,29 @@ h1[tabindex="-1"]:focus, h2[tabindex="-1"]:focus, [data-focus]:focus { outline: 
 .today-box h2 { font-size: calc(19px * var(--fs)); margin-bottom: 10px; }
 .chips.today-chips { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
 .today-chips .chip { min-height: 56px; padding: 4px 6px; font-size: calc(17px * var(--fs)); line-height: 1.2; word-break: keep-all; border-radius: 16px; }
+
+/* ---------- 폰: 버튼이 스크롤 없이 보이게 ---------- */
+/* 요리 화면: 이전·읽기·다음을 화면 아래에 붙인다 */
+.cook-nav { position: sticky; bottom: 0; z-index: 20; display: grid; grid-template-columns: 1fr auto 1.6fr; gap: 8px; align-items: center;
+  margin: 8px -20px 0; padding: 12px 20px calc(12px + env(safe-area-inset-bottom)); background: rgba(255, 253, 248, 0.97); border-top: 1.5px solid var(--line); box-shadow: 0 -6px 18px rgba(60, 40, 20, 0.08); }
+.cook-nav .btn { min-height: 64px; margin: 0; width: 100%; }
+.cook-nav .voice-btn { min-height: 64px; min-width: 64px; padding: 34px 10px 4px; border-radius: 18px; background-position: center 10px; font-size: calc(15px * var(--fs)); box-shadow: none; }
+.cook-nav .voice-btn.on { border-color: var(--accent); background-color: var(--tint); color: var(--tint-ink); }
+.card-uses { background: #fffaf0; border: 1.5px solid #f6ead0; border-radius: var(--radius); padding: 14px 16px; border-top: 1.5px solid #f6ead0; }
+[data-screen="cook"] .timer { margin-top: 12px; }
+/* 준비 화면: '요리 시작하기'를 아래에 붙인다 */
+.btn.stick-bar { bottom: calc(12px + env(safe-area-inset-bottom)); z-index: 20; box-shadow: 0 8px 22px rgba(60, 40, 20, 0.25); }
+@media (max-width: 520px) {
+  /* 단계 머리를 줄여 설명·타이머가 첫 화면에 들어오게 */
+  .step-count { margin-top: 2px; }
+  .step-count b { font-size: calc(38px * var(--fs)); }
+  .step-count span { font-size: calc(20px * var(--fs)); }
+  .step-card { padding: 14px 16px 16px; gap: 10px; }
+  .step-art { width: 84px; height: 84px; border-radius: 20px; }
+  .step-art .art { width: 72px; height: 72px; }
+  .tag-big { font-size: calc(26px * var(--fs)); }
+  .step-text { font-size: calc(25px * var(--fs)); line-height: 1.45; }
+  .timer { padding: 12px; gap: 10px; }
+  .timer-face span { font-size: calc(46px * var(--fs)); }
+  .timer-btns .btn { min-height: 52px; }
+}
