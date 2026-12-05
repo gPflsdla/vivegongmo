@@ -253,6 +253,8 @@
         </header>
         <p class="step-count"><b id="cook-now">1</b><span id="cook-total">/ 7단계</span></p>
         <div class="progress" id="cook-progress"></div>
+        <!-- 다른 단계 타이머는 위에: 아래 막대에 가려지지 않게 -->
+        <div class="bg-timers" id="bg-timers" hidden aria-live="polite"></div>
         <div class="step-card">
           <div class="step-head">
             <div class="art-box butter step-art"><div class="art" id="cook-art"></div></div>
@@ -272,7 +274,6 @@
             <button type="button" class="btn outline" id="timer-reset">처음부터</button>
           </div>
         </div>
-        <div class="bg-timers" id="bg-timers" hidden aria-live="polite"></div>
         <div class="step-uses card-uses" id="cook-uses-wrap" hidden>
           <b>이 단계에서 쓰는 재료</b>
           <div class="mini-ings" id="cook-uses"></div>

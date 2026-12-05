@@ -573,3 +573,10 @@ h1[tabindex="-1"]:focus, h2[tabindex="-1"]:focus, [data-focus]:focus { outline: 
   .timer-face span { font-size: calc(46px * var(--fs)); }
   .timer-btns .btn { min-height: 52px; }
 }
+@media (max-width: 520px) {
+  /* 동작·불·시간 태그를 한 줄로 (세로로 쌓이면 단계 머리가 높아져 타이머가 아래 막대에 가려짐) */
+  .step-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+  .step-tags .tag-big { flex-basis: 100%; }
+  .step-count b { font-size: calc(34px * var(--fs)); }
+  [data-screen="cook"] { gap: 10px; }
+}
