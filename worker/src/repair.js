@@ -70,6 +70,10 @@ export function repairRecipe(recipe, original) {
   recipe.cautions = recipe.cautions.filter((c) => !/표현만\s*써|단계 표현|설명과 주의|uses|JSON|지시|규칙대로|먹어요 단계에 맞춰/.test(c));
 
   for (const i of recipe.ingredients) i.prep = fix(i.prep || "");
+  // 식약처 원본의 '저염재래된장 콩(백태)'(된장 원료 표기)가 콩 재료처럼 읽힘 → '저염재래된장'
+  const RAWMAT = /(된장|간장|고추장|청국장)\s*콩\s*\(\s*백태\s*\)/g;
+  for (const i of recipe.ingredients) i.name = String(i.name).replace(RAWMAT, "$1");
+  for (const st of recipe.steps) { st.text = st.text.replace(RAWMAT, "$1"); if (Array.isArray(st.uses)) st.uses = st.uses.map((u) => String(u).replace(RAWMAT, "$1")); }
   // 양 칸에 이름이 또 들어간 것: "대파" + "대파 1대" → 화면에 '대파 대파 1대'
   for (const i of recipe.ingredients) {
     const a = String(i.amount || "");
