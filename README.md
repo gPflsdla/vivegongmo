@@ -9,7 +9,7 @@
 
 - **공모분야:** 생활편의 및 문제해결형
 - **접속 URL:** https://vivegongmo-api.2003lynn.workers.dev (휴대폰·PC 브라우저에서 바로 열림, 설치·로그인 없음)
-- **시연 영상(1분 43초):** [docs/demo/demo.mp4](docs/demo/demo.mp4) — 처음 설정부터 요리 완성까지, 어르신을 위한 화면 설계 설명 포함
+- **시연 영상(1분 44초):** [docs/demo/demo.mp4](docs/demo/demo.mp4) — 처음 설정부터 요리 완성까지, 어르신을 위한 화면 설계 설명 포함
 
 ---
 
