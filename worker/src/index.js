@@ -42,6 +42,21 @@ export default {
     if (request.method === "OPTIONS") return new Response(null, { headers: CORS });
 
     const url = new URL(request.url);
+    // 시연 영상: 아이폰 사파리는 영상을 '부분 요청(Range)'으로만 재생해서, 206 응답으로 잘라 준다
+    if (url.pathname === "/video/demo.mp4" && ["GET", "HEAD"].includes(request.method) && env.ASSETS) {
+      const res = await env.ASSETS.fetch(new Request(new URL("/demo.mp4", url.origin)));
+      if (!res.ok) return res;
+      const buf = new Uint8Array(await res.arrayBuffer());
+      const size = buf.length;
+      const base = { "Content-Type": "video/mp4", "Accept-Ranges": "bytes", "Cache-Control": "public, max-age=86400" };
+      const m = /bytes=(\d*)-(\d*)/.exec(request.headers.get("Range") || "");
+      if (!m) return new Response(request.method === "HEAD" ? null : buf, { headers: { ...base, "Content-Length": String(size) } });
+      let start = m[1] ? Number(m[1]) : Math.max(0, size - Number(m[2]));
+      let end = m[1] && m[2] ? Math.min(Number(m[2]), size - 1) : size - 1;
+      if (start >= size || start > end) return new Response(null, { status: 416, headers: { ...base, "Content-Range": `bytes */${size}` } });
+      const part = buf.subarray(start, end + 1);
+      return new Response(request.method === "HEAD" ? null : part, { status: 206, headers: { ...base, "Content-Range": `bytes ${start}-${end}/${size}`, "Content-Length": String(part.length) } });
+    }
     const origin = request.headers.get("Origin");
     if (origin && origin !== url.origin) return json({ error: "이 주소에서만 쓸 수 있어요." }, 403);
     if (request.method !== "POST" || !["/api/convert", "/api/recommend"].includes(url.pathname)) {
